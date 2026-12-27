@@ -96,7 +96,8 @@
       "name": "toggle-shuffle",
       "title": "Toggle Shuffle",
       "description": "Turn shuffle on or off",
-      "mode": "no-view"
+      "mode": "no-view",
+      "interval": "30s"
     },
     {
       "name": "cycle-repeat",
@@ -108,7 +109,8 @@
       "name": "toggle-mute",
       "title": "Toggle Mute",
       "description": "Mute or unmute Sonora",
-      "mode": "no-view"
+      "mode": "no-view",
+      "interval": "30s"
     },
     {
       "name": "volume",

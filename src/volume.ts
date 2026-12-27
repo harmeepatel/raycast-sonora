@@ -1,4 +1,4 @@
-import { environment, LaunchProps, LaunchType, updateCommandMetadata } from "@raycast/api";
+import { environment, launchCommand, LaunchProps, LaunchType, updateCommandMetadata } from "@raycast/api";
 import { ask, perform, send } from "./sonora";
 
 /** Shows the level next to the command's name in Raycast. */
@@ -25,4 +25,6 @@ export default async function Volume({ arguments: { level } }: LaunchProps<{ arg
     if (level?.trim()) await send("volume", parse(level));
     return `Volume ${await showLevel()}`;
   });
+  // Setting a level also unmutes, which Toggle Mute shows. It fails if that command is disabled.
+  await launchCommand({ name: "toggle-mute", type: LaunchType.Background }).catch(() => {});
 }
