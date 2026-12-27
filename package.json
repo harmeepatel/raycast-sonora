@@ -25,6 +25,16 @@
       ]
     },
     {
+      "name": "queue",
+      "title": "Queue",
+      "description": "See what's playing and what's next, and change the order",
+      "mode": "view",
+      "keywords": [
+        "up next",
+        "upcoming"
+      ]
+    },
+    {
       "name": "play-pause",
       "title": "Play / Pause",
       "description": "Pause or resume playback",

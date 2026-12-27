@@ -3,6 +3,7 @@
 ## [Initial Version] - {PR_MERGE_DATE}
 
 - Search for music, then play or queue it
+- See, reorder and clear the queue, with album art
 - Control playback, volume, shuffle and repeat
 - Like or unlike the current song
 - Play or open a playlist

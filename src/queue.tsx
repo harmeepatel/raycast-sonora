@@ -1,0 +1,223 @@
+import { Action, ActionPanel, Alert, confirmAlert, Icon, Keyboard, List, showToast, Toast } from "@raycast/api";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { ask, clock, Current, perform, Queue, QueueEntry, send, showError, Track } from "./sonora";
+
+/** How often the list catches up with Sonora while it's open. */
+const REFRESH = 2_000;
+/** The most upcoming songs Sonora lists. */
+const LIMIT = 100;
+
+export default function QueueView() {
+  const { queue, state, isLoading, reload } = useQueue();
+  // Followed so a moved song stays selected.
+  const [selected, setSelected] = useState<string>();
+  const upcoming = queue?.upcoming ?? [];
+
+  /** Changes the queue and leaves the window open. */
+  async function edit(change: () => Promise<void>, done?: string) {
+    try {
+      await change();
+      if (done) await showToast({ style: Toast.Style.Success, title: done });
+    } catch (error) {
+      const gone = error instanceof Error && error.message.startsWith("No upcoming queue row");
+      await showError(gone ? new Error("That song is no longer in the queue") : error);
+    }
+    await reload();
+  }
+
+  async function clear() {
+    const confirmed = await confirmAlert({
+      title: "Clear the queue?",
+      message: "This removes every song after the current one.",
+      primaryAction: { title: "Clear Queue", style: Alert.ActionStyle.Destructive },
+    });
+    if (confirmed) await edit(() => send("queue", "clear"), "Queue cleared");
+  }
+
+  function upcomingActions({ uid, kind, track }: QueueEntry, index: number) {
+    // Another device's queue can be seen but not changed.
+    if (!uid) return undefined;
+    // A gap is a place between songs: 0 is before the first, and the song itself still counts.
+    const moveTo = (gap: number) => {
+      setSelected(uid);
+      return edit(() => send("queue", "move", uid, String(gap)));
+    };
+    const below = upcoming[index + 1];
+    // Sonora keeps suggestions after everything else.
+    const canMoveDown = below && (kind === "suggested" || below.kind !== "suggested");
+    return (
+      <ActionPanel>
+        <Action
+          title="Play Now"
+          icon={Icon.Play}
+          onAction={() =>
+            perform(async () => {
+              if (index > 0) await send("queue", "move", uid, "0");
+              await send("next");
+              return `Playing ${track.title}`;
+            })
+          }
+        />
+        {index > 0 && <Action title="Play Next" icon={Icon.Forward} onAction={() => moveTo(0)} />}
+        {index > 0 && (
+          <Action
+            title="Move up"
+            icon={Icon.ArrowUp}
+            shortcut={Keyboard.Shortcut.Common.MoveUp}
+            onAction={() => moveTo(index - 1)}
+          />
+        )}
+        {canMoveDown && (
+          <Action
+            title="Move Down"
+            icon={Icon.ArrowDown}
+            shortcut={Keyboard.Shortcut.Common.MoveDown}
+            onAction={() => moveTo(index + 2)}
+          />
+        )}
+        <Action
+          title="Remove from Queue"
+          icon={Icon.Trash}
+          style={Action.Style.Destructive}
+          shortcut={Keyboard.Shortcut.Common.Remove}
+          onAction={() => edit(() => send("queue", "remove", uid), `Removed ${track.title}`)}
+        />
+        {upcoming.some((each) => each.kind !== "suggested") && (
+          <Action
+            title="Clear Queue"
+            icon={Icon.XMarkCircle}
+            style={Action.Style.Destructive}
+            shortcut={Keyboard.Shortcut.Common.RemoveAll}
+            onAction={clear}
+          />
+        )}
+      </ActionPanel>
+    );
+  }
+
+  const playing = state === "playing" || state === "loading";
+  return (
+    <List
+      isLoading={isLoading}
+      isShowingDetail={Boolean(queue?.current || upcoming.length)}
+      searchBarPlaceholder="Search the queue"
+      selectedItemId={selected}
+      onSelectionChange={(id) => setSelected(id ?? undefined)}
+    >
+      <List.EmptyView icon={Icon.Music} title={isLoading ? "Loading the queue" : "Nothing in the queue"} />
+      {queue?.current && (
+        <List.Section title={playing ? "Now Playing" : "Paused"}>
+          <Song
+            id="current"
+            track={queue.current.track}
+            actions={
+              <ActionPanel>
+                <Action
+                  title={playing ? "Pause" : "Play"}
+                  icon={playing ? Icon.Pause : Icon.Play}
+                  onAction={() => edit(() => send(playing ? "pause" : "play"))}
+                />
+                <Action title="Next Song" icon={Icon.Forward} onAction={() => edit(() => send("next"))} />
+              </ActionPanel>
+            }
+          />
+        </List.Section>
+      )}
+      <List.Section title="Up Next" subtitle={upcoming.length < LIMIT ? `${upcoming.length}` : `First ${LIMIT}`}>
+        {upcoming.map((entry, index) => (
+          <Song
+            key={entry.uid ?? index}
+            id={entry.uid ?? `${index}`}
+            track={entry.track}
+            tag={entry.kind === "queued" ? "Queued" : entry.kind === "suggested" ? "Suggested" : undefined}
+            actions={upcomingActions(entry, index)}
+          />
+        ))}
+      </List.Section>
+    </List>
+  );
+}
+
+function Song({ id, track, tag, actions }: { id: string; track: Track; tag?: string; actions?: React.ReactNode }) {
+  const { Label } = List.Item.Detail.Metadata;
+  return (
+    <List.Item
+      id={id}
+      icon={track.cover ? { source: track.cover, fallback: Icon.Music } : Icon.Music}
+      title={track.title}
+      subtitle={track.artists.join(", ")}
+      keywords={[...track.artists, track.album]}
+      accessories={tag ? [{ tag }] : []}
+      detail={
+        <List.Item.Detail
+          markdown={track.cover ? `![Album art](${artwork(track.cover)})` : undefined}
+          metadata={
+            <List.Item.Detail.Metadata>
+              <Label title="Song" text={track.title} />
+              {track.artists.length > 0 && <Label title="Artist" text={track.artists.join(", ")} />}
+              {track.album && <Label title="Album" text={track.album} />}
+              <Label title="Length" text={clock(track.duration)} />
+            </List.Item.Detail.Metadata>
+          }
+        />
+      }
+      actions={actions}
+    />
+  );
+}
+
+/** The cover's address, with the size Raycast should draw it at. */
+function artwork(cover: string) {
+  try {
+    const url = new URL(cover);
+    url.searchParams.set("raycast-width", "240");
+    url.searchParams.set("raycast-height", "240");
+    return url.href.replace(/[()]/g, (bracket) => (bracket === "(" ? "%28" : "%29"));
+  } catch {
+    return cover;
+  }
+}
+
+function useQueue() {
+  const [data, setData] = useState<{ queue: Queue; state?: Current["state"] }>();
+  const [isLoading, setIsLoading] = useState(true);
+  const latest = useRef(0);
+  const failed = useRef(false);
+  const waiting = useRef(false);
+
+  const reload = useCallback(async () => {
+    // An answer asked for before an edit would undo it on screen, so only the latest one counts.
+    const turn = ++latest.current;
+    waiting.current = true;
+    try {
+      const [queue, current] = await Promise.all([ask<Queue>("queue"), ask<Current | null>("current")]);
+      if (turn !== latest.current) return;
+      failed.current = false;
+      setData({ queue, state: current?.state });
+    } catch (error) {
+      if (turn !== latest.current) return;
+      setData(undefined);
+      // Once is enough while Sonora stays closed.
+      if (!failed.current) await showError(error);
+      failed.current = true;
+    } finally {
+      if (turn === latest.current) {
+        waiting.current = false;
+        setIsLoading(false);
+      }
+    }
+  }, []);
+
+  useEffect(() => {
+    reload();
+    const timer = setInterval(() => {
+      if (!waiting.current) reload();
+    }, REFRESH);
+    return () => {
+      clearInterval(timer);
+      latest.current++;
+    };
+  }, [reload]);
+
+  return { ...data, isLoading, reload };
+}

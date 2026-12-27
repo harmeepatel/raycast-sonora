@@ -1,9 +1,20 @@
 import { execFile } from "node:child_process";
 import { getPreferenceValues, open, openExtensionPreferences, showHUD, showToast, Toast } from "@raycast/api";
 
+export type Track = {
+  id: string | null;
+  title: string;
+  artists: string[];
+  album: string;
+  /** The address of the album art. */
+  cover: string | null;
+  /** In seconds. */
+  duration: number;
+};
+
 export type Current = {
   state: "playing" | "paused" | "loading" | "idle";
-  track: { id: string | null; title: string; artists: string[] };
+  track: Track;
   shuffle: boolean;
   repeat: "off" | "all" | "one";
   provider: string | null;
@@ -12,6 +23,20 @@ export type Current = {
 };
 
 export type Playlist = { id: string; name: string; public: boolean; owned: boolean };
+
+export type QueueEntry = {
+  track: Track;
+  /** Part of what's playing, added by hand, or suggested by Sonora once the rest has played. */
+  kind: "context" | "queued" | "suggested";
+  /** What edits name the entry by. Missing while another device is playing. */
+  uid: string | null;
+};
+
+export type Queue = {
+  current: QueueEntry | null;
+  /** In play order, at most 100. */
+  upcoming: QueueEntry[];
+};
 
 export type Hit = {
   kind: "song" | "album" | "artist" | "playlist";
