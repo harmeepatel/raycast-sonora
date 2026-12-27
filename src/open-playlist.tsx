@@ -7,10 +7,22 @@ async function load() {
   return { playlists, provider };
 }
 
-/** Sonora plays and opens playlists by link, not id. Only Apple Music's links are built so far. */
+/** The addresses each service gives its playlists. The other services Sonora knows have none it reads. */
+const LINKS: Record<string, (id: string) => string> = {
+  apple: (id) => `https://music.apple.com/library/playlist/${id}`,
+  deezer: (id) => `https://www.deezer.com/playlist/${id}`,
+  soundcloud: (id) => `https://api.soundcloud.com/playlists/${id}`,
+  spotify: (id) => `https://open.spotify.com/playlist/${id}`,
+  tidal: (id) => `https://tidal.com/playlist/${id}`,
+  youtube: (id) => `https://music.youtube.com/playlist?list=${id}`,
+};
+
+/** Sonora plays and opens playlists by link, not id. */
 function linkTo(playlist: Playlist, provider: string | null) {
-  if (provider !== "apple") throw new Error("Opening playlists only works with Apple Music for now");
-  return `https://music.apple.com/library/playlist/${encodeURIComponent(playlist.id)}`;
+  const link = LINKS[provider ?? ""];
+  // Ids with a colon are lists the service made, such as mixes, or files on this Mac.
+  if (!link || playlist.id.includes(":")) throw new Error(`Sonora can't open ${playlist.name} from here`);
+  return link(encodeURIComponent(playlist.id));
 }
 
 export default function OpenPlaylist() {
