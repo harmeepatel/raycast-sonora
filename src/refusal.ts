@@ -1,0 +1,48 @@
+import { open, stat } from "node:fs/promises";
+import { homedir } from "node:os";
+import { join } from "node:path";
+import { setTimeout as sleep } from "node:timers/promises";
+
+/** Sonora's log, the only place that tells how a playlist change ended. */
+const LOG = join(homedir(), "Library/Caches/sonora/sonora.log");
+/** Apple Music usually answers within a second. */
+const WAIT = 8_000;
+const CHECK_EVERY = 200;
+
+/** Where the log ends now, or nothing if there is no log. */
+export function logEnd() {
+  return stat(LOG).then(
+    ({ size }) => size,
+    () => undefined,
+  );
+}
+
+async function readFrom(start: number) {
+  const log = await open(LOG);
+  try {
+    const { size } = await log.stat();
+    // Shorter than before means Sonora started a new log.
+    const from = size < start ? 0 : start;
+    const { buffer, bytesRead } = await log.read(Buffer.alloc(size - from), 0, size - from, from);
+    return buffer.toString("utf8", 0, bytesRead);
+  } finally {
+    await log.close();
+  }
+}
+
+/** Whether the service turned down a song sent to a playlist. `start` is where the log ended before that. */
+export async function isAddRefused(playlistId: string, start: number) {
+  const accepted = `POST /me/library/playlists/${playlistId}/tracks answered 2`;
+  try {
+    for (let waited = 0; waited < WAIT; waited += CHECK_EVERY) {
+      const log = await readFrom(start);
+      if (log.includes("library: cannot add track to playlist")) return true;
+      // Only Apple Music logs this. For the others, no refusal in time counts as accepted.
+      if (log.includes(accepted)) return false;
+      await sleep(CHECK_EVERY);
+    }
+  } catch {
+    // Without a log there is nothing to go by.
+  }
+  return false;
+}

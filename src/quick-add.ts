@@ -8,7 +8,6 @@ import {
   editablePlaylists,
   isLocal,
   listPlaylists,
-  perform,
   Playlist,
   showBesideName,
   showError,
@@ -37,7 +36,7 @@ export default async function AddToDefaultPlaylist() {
       return await pickOne();
     }
     if (!editable.some((each) => each.id === id)) throw new Error(`You can't add songs to ${playlist.name}`);
-    await perform(() => addToPlaylist(playlist, song));
+    await addToPlaylist(playlist, song);
     await showBesideName(playlist.name);
   } catch (error) {
     await showError(error);

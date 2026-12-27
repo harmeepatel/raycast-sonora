@@ -11,6 +11,7 @@ import {
   updateCommandMetadata,
 } from "@raycast/api";
 import { collaborativePlaylists, forgetAdded, isInPlaylist, rememberAdded } from "./playlist-songs";
+import { isAddRefused, logEnd } from "./refusal";
 
 export type Track = {
   id: string | null;
@@ -179,15 +180,15 @@ export function canHold(playlist: Playlist, song: Current) {
   return isLocal(playlist) === isFile(playlistSongId(song));
 }
 
-export async function addToPlaylist(playlist: Playlist, song: Current) {
+/** Sends the song to the playlist. False when it was already there. */
+async function sendToPlaylist(playlist: Playlist, song: Current) {
   const id = playlistSongId(song);
   if (!canHold(playlist, song)) {
     const reason = isFile(id) ? "Your own files can't go in" : "Only your own files can go in";
     throw new SonoraError(`${reason} ${playlist.name}`, "refused");
   }
   // Sonora would add a second copy.
-  if (await isInPlaylist(song.provider, playlist.id, { ...song.track, id }))
-    return `${songName(song)} is already in ${playlist.name}`;
+  if (await isInPlaylist(song.provider, playlist.id, { ...song.track, id })) return false;
   // Remembered first, so running the command twice in a row doesn't add it twice either.
   await rememberAdded(playlist.id, id);
   try {
@@ -196,7 +197,21 @@ export async function addToPlaylist(playlist: Playlist, song: Current) {
     await forgetAdded(playlist.id, id);
     throw error;
   }
-  return `Sent ${songName(song)} to ${playlist.name}`;
+  return true;
+}
+
+/** Adds the song and says so at once, then warns if the service turns it down: Sonora doesn't wait for its answer. */
+export async function addToPlaylist(playlist: Playlist, song: Current) {
+  const start = await logEnd();
+  let isSent = false;
+  await perform(async () => {
+    isSent = await sendToPlaylist(playlist, song);
+    return isSent ? `Sent ${songName(song)} to ${playlist.name}` : `${songName(song)} is already in ${playlist.name}`;
+  });
+  if (!isSent || start === undefined || !(await isAddRefused(playlist.id, start))) return;
+  // So it can be tried again right away.
+  await forgetAdded(playlist.id, playlistSongId(song));
+  await showHUD(`⚠️ ${songName(song)} wasn't added to ${playlist.name}`);
 }
 
 /** Takes every copy of the song out of the playlist. It stays in the library. */

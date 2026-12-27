@@ -1,7 +1,7 @@
 import { Action, ActionPanel, Icon, List, showToast, Toast } from "@raycast/api";
 import { useState } from "react";
 import { getDefaultId, setDefaultId } from "./default-playlist";
-import { addToPlaylist, canHold, currentSong, editablePlaylists, perform, Playlist, songName } from "./sonora";
+import { addToPlaylist, canHold, currentSong, editablePlaylists, Playlist, songName } from "./sonora";
 import { useLoad } from "./use-load";
 
 async function load() {
@@ -35,11 +35,7 @@ export default function AddToPlaylist() {
           accessories={playlist.id === defaultId ? [{ tag: "Default" }] : []}
           actions={
             <ActionPanel>
-              <Action
-                title="Add Song"
-                icon={Icon.Plus}
-                onAction={() => perform(() => addToPlaylist(playlist, data.song))}
-              />
+              <Action title="Add Song" icon={Icon.Plus} onAction={() => addToPlaylist(playlist, data.song)} />
               <Action title="Set as Default Playlist" icon={Icon.Pin} onAction={() => setAsDefault(playlist)} />
             </ActionPanel>
           }
