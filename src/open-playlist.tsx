@@ -18,7 +18,11 @@ export default function OpenPlaylist() {
 
   return (
     <List isLoading={isLoading} searchBarPlaceholder="Search playlists">
-      <List.EmptyView title={isLoading ? "Loading playlists" : "No playlists found"} icon={Icon.Music} />
+      <List.EmptyView
+        title={isLoading ? "Loading playlists" : "No playlists found"}
+        description={isLoading ? undefined : "If Sonora just opened, try again shortly"}
+        icon={Icon.Music}
+      />
       {data?.playlists.map((playlist) => (
         <List.Item
           key={playlist.id}

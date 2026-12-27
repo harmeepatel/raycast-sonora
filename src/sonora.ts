@@ -165,12 +165,15 @@ export function playlistSongId({ track: { id } }: Current) {
 /** Whether a song is a file from the music folder instead of the service's. */
 export const isFile = (songId: string) => songId.startsWith("local:");
 
+/** Whether a playlist is kept on this Mac instead of by the service. */
+export const isLocal = (playlist: Playlist) => playlist.id.startsWith("local-playlist:");
+
 /**
  * Whether the playlist can hold the song: files only go with files, and the service's songs with its own. Sonora
  * reports success for the rest too.
  */
 export function canHold(playlist: Playlist, song: Current) {
-  return playlist.id.startsWith("local-playlist:") === isFile(playlistSongId(song));
+  return isLocal(playlist) === isFile(playlistSongId(song));
 }
 
 export async function addToPlaylist(playlist: Playlist, song: Current) {

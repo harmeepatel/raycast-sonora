@@ -13,7 +13,11 @@ export default function SetDefaultPlaylist() {
 
   return (
     <List isLoading={isLoading} searchBarPlaceholder="Choose your default playlist">
-      <List.EmptyView title={isLoading ? "Loading playlists" : "No playlists you can add to"} icon={Icon.Music} />
+      <List.EmptyView
+        title={isLoading ? "Loading playlists" : "No playlists you can add to"}
+        description={isLoading ? undefined : "If Sonora just opened, try again shortly"}
+        icon={Icon.Music}
+      />
       {data?.playlists.map((playlist) => (
         <List.Item
           key={playlist.id}

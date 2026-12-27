@@ -22,7 +22,11 @@ export default function AddToPlaylist() {
 
   return (
     <List isLoading={isLoading} searchBarPlaceholder={data ? `Add ${songName(data.song)} to…` : "Search playlists"}>
-      <List.EmptyView title={isLoading ? "Loading playlists" : "No playlists you can add to"} icon={Icon.Music} />
+      <List.EmptyView
+        title={isLoading ? "Loading playlists" : "No playlists you can add to"}
+        description={isLoading ? undefined : "If Sonora just opened, try again shortly"}
+        icon={Icon.Music}
+      />
       {data?.playlists.map((playlist) => (
         <List.Item
           key={playlist.id}
