@@ -106,6 +106,12 @@
       "title": "Set Default Playlist",
       "description": "Choose the playlist that Add Current Song to Default Playlist uses",
       "mode": "view"
+    },
+    {
+      "name": "remove-from-playlist",
+      "title": "Remove Current Song from Playlist",
+      "description": "Remove the current song from the playlist it's playing from, and keep it in your library",
+      "mode": "no-view"
     }
   ],
   "preferences": [

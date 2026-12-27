@@ -7,6 +7,8 @@ export type Current = {
   shuffle: boolean;
   repeat: "off" | "all" | "one";
   provider: string | null;
+  /** Where the song was played from. */
+  origin: { kind: string; id: string; name: string | null } | null;
 };
 
 export type Playlist = { id: string; name: string; public: boolean; owned: boolean };
@@ -72,6 +74,19 @@ export function songName({ track }: Current) {
 export async function addToPlaylist(playlist: Pick<Playlist, "id">, song: Current) {
   if (!song.track.id) throw new SonoraError("This song can't be added to a playlist", "refused");
   await send("playlist", "add", playlist.id, song.track.id);
+}
+
+/** Takes every copy of the song out of the playlist. It stays in the library. */
+export async function removeFromPlaylist(playlist: Playlist, song: Current) {
+  if (!song.track.id) throw new SonoraError("This song can't be removed from a playlist", "refused");
+  try {
+    await send("playlist", "remove", playlist.id, song.track.id);
+  } catch (error) {
+    if (error instanceof SonoraError && error.message.startsWith("nothing found")) {
+      throw new SonoraError(`This song isn't in ${playlist.name}`, "refused");
+    }
+    throw error;
+  }
 }
 
 export async function showError(error: unknown) {
