@@ -1,12 +1,12 @@
 import { Action, ActionPanel, Icon, List, showToast, Toast } from "@raycast/api";
 import { useState } from "react";
 import { getDefaultId, setDefaultId } from "./default-playlist";
-import { addToPlaylist, currentSong, listPlaylists, ownedFirst, perform, Playlist, songName } from "./sonora";
+import { addToPlaylist, currentSong, editablePlaylists, perform, Playlist, songName } from "./sonora";
 import { useLoad } from "./use-load";
 
 async function load() {
-  const [song, playlists, defaultId] = await Promise.all([currentSong(), listPlaylists(), getDefaultId()]);
-  return { song, playlists: ownedFirst(playlists), defaultId };
+  const [song, playlists, defaultId] = await Promise.all([currentSong(), editablePlaylists(), getDefaultId()]);
+  return { song, playlists, defaultId };
 }
 
 export default function AddToPlaylist() {
@@ -22,7 +22,7 @@ export default function AddToPlaylist() {
 
   return (
     <List isLoading={isLoading} searchBarPlaceholder={data ? `Add ${songName(data.song)} to…` : "Search playlists"}>
-      <List.EmptyView title={isLoading ? "Loading playlists" : "No playlists found"} icon={Icon.Music} />
+      <List.EmptyView title={isLoading ? "Loading playlists" : "No playlists you can add to"} icon={Icon.Music} />
       {data?.playlists.map((playlist) => (
         <List.Item
           key={playlist.id}

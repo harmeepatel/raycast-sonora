@@ -1,11 +1,11 @@
 import { Action, ActionPanel, Icon, List } from "@raycast/api";
 import { getDefaultId, setDefaultId } from "./default-playlist";
-import { listPlaylists, ownedFirst, perform } from "./sonora";
+import { editablePlaylists, perform } from "./sonora";
 import { useLoad } from "./use-load";
 
 async function load() {
-  const [playlists, defaultId] = await Promise.all([listPlaylists(), getDefaultId()]);
-  return { playlists: ownedFirst(playlists), defaultId };
+  const [playlists, defaultId] = await Promise.all([editablePlaylists(), getDefaultId()]);
+  return { playlists, defaultId };
 }
 
 export default function SetDefaultPlaylist() {
@@ -13,7 +13,7 @@ export default function SetDefaultPlaylist() {
 
   return (
     <List isLoading={isLoading} searchBarPlaceholder="Choose your default playlist">
-      <List.EmptyView title={isLoading ? "Loading playlists" : "No playlists found"} icon={Icon.Music} />
+      <List.EmptyView title={isLoading ? "Loading playlists" : "No playlists you can add to"} icon={Icon.Music} />
       {data?.playlists.map((playlist) => (
         <List.Item
           key={playlist.id}

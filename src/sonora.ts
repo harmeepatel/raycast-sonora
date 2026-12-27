@@ -10,7 +10,7 @@ import {
   Toast,
   updateCommandMetadata,
 } from "@raycast/api";
-import { forgetAdded, isInPlaylist, rememberAdded } from "./playlist-songs";
+import { collaborativePlaylists, forgetAdded, isInPlaylist, rememberAdded } from "./playlist-songs";
 
 export type Track = {
   id: string | null;
@@ -129,9 +129,15 @@ export function listPlaylists() {
   return ask<Playlist[]>("playlist", "list");
 }
 
-/** Your own playlists first: those followed from someone else usually can't be changed. */
-export function ownedFirst(playlists: Playlist[]) {
-  return playlists.toSorted((a, b) => Number(b.owned) - Number(a.owned));
+/**
+ * The playlists whose songs you can change, your own first. Sonora takes changes to the rest too, but reports success
+ * before the service refuses them.
+ */
+export async function editablePlaylists() {
+  const [playlists, collaborative] = await Promise.all([listPlaylists(), collaborativePlaylists()]);
+  return playlists
+    .filter(({ id, owned }) => owned || collaborative.has(id))
+    .toSorted((a, b) => Number(b.owned) - Number(a.owned));
 }
 
 /** 192 as "3:12", 3723 as "1:02:03". */

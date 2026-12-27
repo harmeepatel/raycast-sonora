@@ -33,22 +33,34 @@ export async function forgetAdded(playlistId: string, songId: string) {
   await LocalStorage.setItem(KEY, JSON.stringify(added));
 }
 
-/** Whether Sonora's saved copy of the playlist has the song. False when there is no copy to read. */
-async function isSaved(provider: string, playlistId: string, songId: string) {
-  const sql = `SELECT EXISTS (
-    SELECT 1 FROM snapshots, json_each(snapshots.value, '$.tracks') AS track
-    WHERE snapshots.key = ${quote(`${provider}/playlist-pages/${playlistId}`)}
-      AND json_extract(track.value, '$.id') = ${quote(songId)})`;
+/** Reads Sonora's saved playlists. Empty when there are none to read. */
+async function query(sql: string) {
   try {
     const { stdout } = await promisify(execFile)(
       "/usr/bin/sqlite3",
       ["-readonly", "-cmd", ".timeout 500", CACHE, sql],
       { timeout: 3000 },
     );
-    return stdout.trim() === "1";
+    return stdout.trim();
   } catch {
-    return false;
+    return "";
   }
+}
+
+/** The ids of playlists several people can change, which Sonora's command line doesn't mark. */
+export async function collaborativePlaylists() {
+  const ids = await query(`SELECT json_extract(value, '$.playlist.id') FROM snapshots
+    WHERE key LIKE '%/playlist-pages/%' AND json_extract(value, '$.playlist.collaborative')`);
+  return new Set(ids.split("\n"));
+}
+
+/** Whether Sonora's saved copy of the playlist has the song. False when there is no copy to read. */
+async function isSaved(provider: string, playlistId: string, songId: string) {
+  const found = await query(`SELECT EXISTS (
+    SELECT 1 FROM snapshots, json_each(snapshots.value, '$.tracks') AS track
+    WHERE snapshots.key = ${quote(`${provider}/playlist-pages/${playlistId}`)}
+      AND json_extract(track.value, '$.id') = ${quote(songId)})`);
+  return found === "1";
 }
 
 export async function isInPlaylist(provider: string | null, playlistId: string, songId: string) {
