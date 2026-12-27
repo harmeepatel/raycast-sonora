@@ -183,10 +183,10 @@ export async function showError(error: unknown) {
 
 /**
  * Shows text next to the running command's name in Raycast, or only the extension's name without any. Raycast replaces
- * that name with the text, so it's put back in front.
+ * that name with the text, so it's put back at the end.
  */
 export function showBesideName(text?: string) {
-  return updateCommandMetadata({ subtitle: text ? `Sonora · ${text}` : null });
+  return updateCommandMetadata({ subtitle: text ? `${text} · Sonora` : null });
 }
 
 /** The commands that show a song next to their name. */
