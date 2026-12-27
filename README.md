@@ -40,7 +40,7 @@ To change the volume, type a level after **Volume**, such as `40`, or a step lik
 - Sonora has to be running. Commands go through the command line built into the app.
 - Playing or opening a playlist from the list works with Apple Music only for now.
 - Playlists you can't change, such as ones you follow, aren't offered for adding songs.
-- A song that's already in a playlist isn't added again. This relies on the copy of your playlists Sonora saves on your Mac, so a playlist Sonora hasn't saved yet isn't checked.
+- A song that's already in a playlist isn't added again. The same song from another album counts too, if its title, artists and length match. This relies on the copy of your playlists Sonora saves on your Mac, so a playlist Sonora hasn't saved yet isn't checked.
 - Copy Song Link works with Apple Music, Spotify, Tidal, Deezer and YouTube Music. Your own files and uploads have no link to share.
 - Switching services stops the music and clears the queue, so Raycast asks first.
 - If Sonora isn't in `/Applications`, set its location in the extension's settings.

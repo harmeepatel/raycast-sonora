@@ -160,7 +160,8 @@ export async function addToPlaylist(playlist: Playlist, song: Current) {
   if (!song.track.id) throw new SonoraError("This song can't be added to a playlist", "refused");
   const { id } = song.track;
   // Sonora would add a second copy.
-  if (await isInPlaylist(song.provider, playlist.id, id)) return `${songName(song)} is already in ${playlist.name}`;
+  if (await isInPlaylist(song.provider, playlist.id, { ...song.track, id }))
+    return `${songName(song)} is already in ${playlist.name}`;
   // Remembered first, so running the command twice in a row doesn't add it twice either.
   await rememberAdded(playlist.id, id);
   try {

@@ -3,6 +3,7 @@ import { execFile } from "node:child_process";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { promisify } from "node:util";
+import type { Track } from "./sonora";
 
 /** Where Sonora saves the songs of each playlist. Its command line can't list them. */
 const CACHE = join(homedir(), "Library/Caches/sonora/cache.sqlite");
@@ -39,7 +40,7 @@ async function query(sql: string) {
     const { stdout } = await promisify(execFile)(
       "/usr/bin/sqlite3",
       ["-readonly", "-cmd", ".timeout 500", CACHE, sql],
-      { timeout: 3000 },
+      { timeout: 3000, maxBuffer: 16 * 1024 * 1024 },
     );
     return stdout.trim();
   } catch {
@@ -54,16 +55,42 @@ export async function collaborativePlaylists() {
   return new Set(ids.split("\n"));
 }
 
-/** Whether Sonora's saved copy of the playlist has the song. False when there is no copy to read. */
-async function isSaved(provider: string, playlistId: string, songId: string) {
-  const found = await query(`SELECT EXISTS (
-    SELECT 1 FROM snapshots, json_each(snapshots.value, '$.tracks') AS track
-    WHERE snapshots.key = ${quote(`${provider}/playlist-pages/${playlistId}`)}
-      AND json_extract(track.value, '$.id') = ${quote(songId)})`);
-  return found === "1";
+type SavedSong = {
+  id: string | null;
+  name: string;
+  artists: string;
+  artist_refs: { name: string }[] | null;
+  seconds: number;
+};
+
+/** The songs in Sonora's saved copy of the playlist. Empty when there is no copy to read. */
+async function savedSongs(provider: string, playlistId: string): Promise<SavedSong[]> {
+  const songs = await query(`SELECT json_group_array(json_object(
+      'id', json_extract(track.value, '$.id'),
+      'name', json_extract(track.value, '$.name'),
+      'artists', json_extract(track.value, '$.artists'),
+      'artist_refs', json_extract(track.value, '$.artist_refs'),
+      'seconds', json_extract(track.value, '$.duration.secs')))
+    FROM snapshots, json_each(snapshots.value, '$.tracks') AS track
+    WHERE snapshots.key = ${quote(`${provider}/playlist-pages/${playlistId}`)}`);
+  return songs ? JSON.parse(songs) : [];
 }
 
-export async function isInPlaylist(provider: string | null, playlistId: string, songId: string) {
-  if (name(playlistId, songId) in (await recentlyAdded())) return true;
-  return provider !== null && isSaved(provider, playlistId, songId);
+/** Also true for the same recording from another album, which has an id of its own. */
+function isSameSong(saved: SavedSong, song: Track) {
+  if (saved.id === song.id) return true;
+  const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
+  const artists = song.artists.join(", ");
+  return (
+    Boolean(saved.name) &&
+    same(saved.name, song.title) &&
+    (same(saved.artists ?? "", artists) ||
+      same((saved.artist_refs ?? []).map((each) => each.name).join(", "), artists)) &&
+    Math.abs(saved.seconds - song.duration) <= 2
+  );
+}
+
+export async function isInPlaylist(provider: string | null, playlistId: string, song: Track & { id: string }) {
+  if (name(playlistId, song.id) in (await recentlyAdded())) return true;
+  return provider !== null && (await savedSongs(provider, playlistId)).some((saved) => isSameSong(saved, song));
 }
