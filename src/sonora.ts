@@ -156,9 +156,29 @@ export function songName({ track }: { track: Track }) {
   return track.artists.length ? `${track.title} – ${track.artists.join(", ")}` : track.title;
 }
 
+/** The id to put in a playlist. Radio stations have one too, but it isn't a song. */
+export function playlistSongId({ track: { id } }: Current) {
+  if (!id || id.startsWith("station:")) throw new SonoraError("This song can't be added to a playlist", "refused");
+  return id;
+}
+
+/** Whether a song is a file from the music folder instead of the service's. */
+export const isFile = (songId: string) => songId.startsWith("local:");
+
+/**
+ * Whether the playlist can hold the song: files only go with files, and the service's songs with its own. Sonora
+ * reports success for the rest too.
+ */
+export function canHold(playlist: Playlist, song: Current) {
+  return playlist.id.startsWith("local-playlist:") === isFile(playlistSongId(song));
+}
+
 export async function addToPlaylist(playlist: Playlist, song: Current) {
-  if (!song.track.id) throw new SonoraError("This song can't be added to a playlist", "refused");
-  const { id } = song.track;
+  const id = playlistSongId(song);
+  if (!canHold(playlist, song)) {
+    const reason = isFile(id) ? "Your own files can't go in" : "Only your own files can go in";
+    throw new SonoraError(`${reason} ${playlist.name}`, "refused");
+  }
   // Sonora would add a second copy.
   if (await isInPlaylist(song.provider, playlist.id, { ...song.track, id }))
     return `${songName(song)} is already in ${playlist.name}`;
