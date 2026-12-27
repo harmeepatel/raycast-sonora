@@ -1,6 +1,6 @@
 import { environment, launchCommand, LaunchType } from "@raycast/api";
 import { getDefaultId } from "./default-playlist";
-import { addToPlaylist, currentSong, listPlaylists, perform, showBesideName, showError, songName } from "./sonora";
+import { addToPlaylist, currentSong, listPlaylists, perform, showBesideName, showError } from "./sonora";
 
 export default async function AddToDefaultPlaylist() {
   const id = await getDefaultId();
@@ -16,10 +16,7 @@ export default async function AddToDefaultPlaylist() {
     const playlist = playlists.find((each) => each.id === id);
     // Gone, or it belongs to another provider than the current one.
     if (!playlist) return pickOne();
-    await perform(async () => {
-      await addToPlaylist(playlist, song);
-      return `Sent ${songName(song)} to ${playlist.name}`;
-    });
+    await perform(() => addToPlaylist(playlist, song));
     await showBesideName(playlist.name);
   } catch (error) {
     await showError(error);

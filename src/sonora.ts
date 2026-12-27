@@ -10,6 +10,7 @@ import {
   Toast,
   updateCommandMetadata,
 } from "@raycast/api";
+import { forgetAdded, isInPlaylist, rememberAdded } from "./playlist-songs";
 
 export type Track = {
   id: string | null;
@@ -149,9 +150,20 @@ export function songName({ track }: { track: Track }) {
   return track.artists.length ? `${track.title} – ${track.artists.join(", ")}` : track.title;
 }
 
-export async function addToPlaylist(playlist: Pick<Playlist, "id">, song: Current) {
+export async function addToPlaylist(playlist: Playlist, song: Current) {
   if (!song.track.id) throw new SonoraError("This song can't be added to a playlist", "refused");
-  await send("playlist", "add", playlist.id, song.track.id);
+  const { id } = song.track;
+  // Sonora would add a second copy.
+  if (await isInPlaylist(song.provider, playlist.id, id)) return `${songName(song)} is already in ${playlist.name}`;
+  // Remembered first, so running the command twice in a row doesn't add it twice either.
+  await rememberAdded(playlist.id, id);
+  try {
+    await send("playlist", "add", playlist.id, id);
+  } catch (error) {
+    await forgetAdded(playlist.id, id);
+    throw error;
+  }
+  return `Sent ${songName(song)} to ${playlist.name}`;
 }
 
 /** Takes every copy of the song out of the playlist. It stays in the library. */
@@ -159,6 +171,7 @@ export async function removeFromPlaylist(playlist: Playlist, song: Current) {
   if (!song.track.id) throw new SonoraError("This song can't be removed from a playlist", "refused");
   try {
     await send("playlist", "remove", playlist.id, song.track.id);
+    await forgetAdded(playlist.id, song.track.id);
   } catch (error) {
     if (error instanceof SonoraError && error.message.startsWith("Nothing found")) {
       throw new SonoraError(`This song isn't in ${playlist.name}`, "refused");

@@ -34,12 +34,7 @@ export default function AddToPlaylist() {
               <Action
                 title="Add Song"
                 icon={Icon.Plus}
-                onAction={() =>
-                  perform(async () => {
-                    await addToPlaylist(playlist, data.song);
-                    return `Sent ${songName(data.song)} to ${playlist.name}`;
-                  })
-                }
+                onAction={() => perform(() => addToPlaylist(playlist, data.song))}
               />
               <Action title="Set as Default Playlist" icon={Icon.Pin} onAction={() => setAsDefault(playlist)} />
             </ActionPanel>
