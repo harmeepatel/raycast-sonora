@@ -39,8 +39,7 @@ export default function QueueView() {
       await change();
       if (done) await showToast({ style: Toast.Style.Success, title: done });
     } catch (error) {
-      const gone = error instanceof Error && error.message.startsWith("No upcoming queue row");
-      await showError(gone ? new Error("That song is no longer in the queue") : error);
+      await showError(error);
     }
     await Promise.all([reload(), refreshSongs(shownBy)]);
   }
@@ -64,7 +63,7 @@ export default function QueueView() {
     // A gap is a place between songs: 0 is before the first, and the song itself still counts.
     const moveTo = (gap: number) => {
       setSelected(uid);
-      return edit(() => send("queue", "move", uid, String(gap)));
+      return edit(() => editRow("move", uid, String(gap)));
     };
     const below = upcoming[index + 1];
     // Sonora keeps suggestions after everything else.
@@ -76,7 +75,8 @@ export default function QueueView() {
           icon={Icon.Play}
           onAction={() =>
             performPlayback(async () => {
-              if (index > 0) await send("queue", "move", uid, "0");
+              // Also for the first song: if it's no longer up next, this fails instead of playing another one.
+              await editRow("move", uid, "0");
               await send("next");
               return `Playing ${track.title}`;
             })
@@ -104,7 +104,7 @@ export default function QueueView() {
           icon={Icon.Trash}
           style={Action.Style.Destructive}
           shortcut={Keyboard.Shortcut.Common.Remove}
-          onAction={() => edit(() => send("queue", "remove", uid), `Removed ${track.title}`)}
+          onAction={() => edit(() => editRow("remove", uid), `Removed ${track.title}`)}
         />
         {upcoming.some((each) => each.kind !== "suggested") && (
           <Action
@@ -160,6 +160,16 @@ export default function QueueView() {
       </List.Section>
     </List>
   );
+}
+
+/** Changes an upcoming song, which may have played or been removed since the list last caught up. */
+async function editRow(...args: ["move", uid: string, gap: string] | ["remove", uid: string]) {
+  try {
+    await send("queue", ...args);
+  } catch (error) {
+    const gone = error instanceof Error && error.message.startsWith("No upcoming queue row");
+    throw gone ? new Error("That song is no longer in the queue") : error;
+  }
 }
 
 function Song({ id, track, tag, actions }: { id: string; track: Track; tag?: string; actions?: React.ReactNode }) {
