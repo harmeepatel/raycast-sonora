@@ -97,8 +97,8 @@
     },
     {
       "name": "quick-add",
-      "title": "Add Current Song to Favorite Playlist",
-      "description": "Add the current song to the playlist you set as favorite",
+      "title": "Add Current Song to Default Playlist",
+      "description": "Add the current song to the playlist you set as default",
       "mode": "no-view"
     }
   ],

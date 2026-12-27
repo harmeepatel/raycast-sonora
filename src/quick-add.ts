@@ -1,9 +1,9 @@
 import { launchCommand, LaunchType } from "@raycast/api";
-import { getFavoriteId } from "./favorite-playlist";
+import { getDefaultId } from "./default-playlist";
 import { addToPlaylist, currentSong, listPlaylists, perform, showError, songName } from "./sonora";
 
-export default async function AddToFavoritePlaylist() {
-  const id = await getFavoriteId();
+export default async function AddToDefaultPlaylist() {
+  const id = await getDefaultId();
   if (!id) return pickOne();
   try {
     const [song, playlists] = await Promise.all([currentSong(), listPlaylists()]);

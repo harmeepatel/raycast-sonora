@@ -5,4 +5,4 @@
 - Control playback, volume, shuffle and repeat
 - Like or unlike the current song
 - Play or open a playlist
-- Add the current song to a playlist, or straight to your favorite one
+- Add the current song to a playlist, or straight to your default one

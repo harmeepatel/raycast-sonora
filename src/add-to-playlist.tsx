@@ -1,25 +1,25 @@
 import { Action, ActionPanel, Icon, List, showToast, Toast } from "@raycast/api";
 import { useState } from "react";
-import { getFavoriteId, setFavoriteId } from "./favorite-playlist";
+import { getDefaultId, setDefaultId } from "./default-playlist";
 import { addToPlaylist, currentSong, listPlaylists, perform, Playlist, songName } from "./sonora";
 import { useLoad } from "./use-load";
 
 async function load() {
-  const [song, playlists, favoriteId] = await Promise.all([currentSong(), listPlaylists(), getFavoriteId()]);
+  const [song, playlists, defaultId] = await Promise.all([currentSong(), listPlaylists(), getDefaultId()]);
   // Your own playlists first: those followed from someone else usually can't be changed.
   playlists.sort((a, b) => Number(b.owned) - Number(a.owned));
-  return { song, playlists, favoriteId };
+  return { song, playlists, defaultId };
 }
 
 export default function AddToPlaylist() {
   const { data, isLoading } = useLoad(load);
   const [picked, setPicked] = useState<string>();
-  const favoriteId = picked ?? data?.favoriteId;
+  const defaultId = picked ?? data?.defaultId;
 
-  async function setAsFavorite(playlist: Playlist) {
-    await setFavoriteId(playlist.id);
+  async function setAsDefault(playlist: Playlist) {
+    await setDefaultId(playlist.id);
     setPicked(playlist.id);
-    await showToast({ style: Toast.Style.Success, title: `${playlist.name} is now your favorite playlist` });
+    await showToast({ style: Toast.Style.Success, title: `${playlist.name} is now your default playlist` });
   }
 
   return (
@@ -30,7 +30,7 @@ export default function AddToPlaylist() {
           key={playlist.id}
           icon={Icon.Music}
           title={playlist.name}
-          accessories={playlist.id === favoriteId ? [{ tag: "Favorite" }] : []}
+          accessories={playlist.id === defaultId ? [{ tag: "Default" }] : []}
           actions={
             <ActionPanel>
               <Action
@@ -43,7 +43,7 @@ export default function AddToPlaylist() {
                   })
                 }
               />
-              <Action title="Set as Favorite Playlist" icon={Icon.Star} onAction={() => setAsFavorite(playlist)} />
+              <Action title="Set as Default Playlist" icon={Icon.Pin} onAction={() => setAsDefault(playlist)} />
             </ActionPanel>
           }
         />
