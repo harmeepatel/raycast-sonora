@@ -1,11 +1,20 @@
 import { environment, LaunchType } from "@raycast/api";
-import { ask, Current, performPlayback, Queue, send, showBesideName, songName } from "./sonora";
+import { ask, Current, performPlayback, Queue, QUEUE_LIMIT, send, showBesideName, songName } from "./sonora";
 
 /** Shows the song a skip would play next to the command's name. */
 async function showTarget(direction: "next" | "previous") {
-  const { previous, upcoming } = await ask<Queue>("queue");
-  const target = direction === "next" ? upcoming[0] : previous.at(-1);
+  const queue = await ask<Queue>("queue");
+  const target = direction === "next" ? (queue.upcoming[0] ?? (await startOver(queue))) : queue.previous.at(-1);
   await showBesideName(target && songName(target));
+}
+
+/** The song that follows the last one when the whole queue repeats. */
+async function startOver({ previous, current }: Queue) {
+  // Sonora only lists the latest songs played, so with that many the first one may be missing.
+  if (!current?.uid || previous.length >= QUEUE_LIMIT) return undefined;
+  const repeat = await ask<Current["repeat"]>("repeat");
+  // Shuffled too: that only reorders the songs after the first.
+  return repeat === "all" ? (previous[0] ?? current) : undefined;
 }
 
 /**

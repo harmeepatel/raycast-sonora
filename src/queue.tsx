@@ -6,6 +6,7 @@ import {
   Current,
   performPlayback,
   Queue,
+  QUEUE_LIMIT,
   QueueEntry,
   refreshSongs,
   send,
@@ -18,8 +19,6 @@ import { nextSong } from "./skip";
 
 /** How often the list catches up with Sonora while it's open. */
 const REFRESH = 2_000;
-/** The most upcoming songs Sonora lists. */
-const LIMIT = 100;
 /** The largest album art, in points, that fits above the song's details without being cut off. */
 const ART_SIZE = "180";
 
@@ -149,7 +148,10 @@ export default function QueueView() {
           />
         </List.Section>
       )}
-      <List.Section title="Up Next" subtitle={upcoming.length < LIMIT ? `${upcoming.length}` : `First ${LIMIT}`}>
+      <List.Section
+        title="Up Next"
+        subtitle={upcoming.length < QUEUE_LIMIT ? `${upcoming.length}` : `First ${QUEUE_LIMIT}`}
+      >
         {upcoming.map((entry, index) => (
           <Song
             key={entry.uid ?? index}

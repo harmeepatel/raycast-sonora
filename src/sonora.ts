@@ -50,6 +50,9 @@ export type QueueEntry = {
   uid: string | null;
 };
 
+/** The most songs Sonora lists before, and after, the current one. */
+export const QUEUE_LIMIT = 100;
+
 export type Queue = {
   /** In play order, so the last one played is at the end. */
   previous: QueueEntry[];
