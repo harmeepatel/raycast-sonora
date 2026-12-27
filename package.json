@@ -25,6 +25,17 @@
       ]
     },
     {
+      "name": "now-playing",
+      "title": "Now Playing",
+      "description": "Show the current song next to the command, and its album art when you open it",
+      "mode": "no-view",
+      "interval": "15s",
+      "keywords": [
+        "current",
+        "song"
+      ]
+    },
+    {
       "name": "queue",
       "title": "Queue",
       "description": "See what's playing and what's next, and change the order",

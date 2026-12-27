@@ -1,6 +1,6 @@
 import { Action, ActionPanel, Icon, LaunchProps, List, showToast, Toast } from "@raycast/api";
 import { useEffect, useState } from "react";
-import { clock, Hit, openInSonora, perform, search, send, showError } from "./sonora";
+import { clock, Hit, openInSonora, perform, performPlayback, search, send, showError } from "./sonora";
 
 const ICON = { song: Icon.Music, album: Icon.Cd, artist: Icon.Person, playlist: Icon.List };
 const LABEL = { song: "Song", album: "Album", artist: "Artist", playlist: "Playlist" };
@@ -53,7 +53,7 @@ function HitActions({ hit }: { hit: Hit }) {
         title="Play"
         icon={Icon.Play}
         onAction={() =>
-          perform(async () => {
+          performPlayback(async () => {
             await send("play", hit.link);
             return `Playing ${hit.title}`;
           })

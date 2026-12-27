@@ -1,7 +1,7 @@
-import { perform, send } from "./sonora";
+import { performPlayback, send } from "./sonora";
 
 export default () =>
-  perform(async () => {
+  performPlayback(async () => {
     // More than 3 seconds into a song, Sonora's "prev" restarts it instead of going back.
     await send("seek", "0:00");
     await send("prev");

@@ -1,5 +1,14 @@
 import { execFile } from "node:child_process";
-import { getPreferenceValues, open, openExtensionPreferences, showHUD, showToast, Toast } from "@raycast/api";
+import {
+  getPreferenceValues,
+  launchCommand,
+  LaunchType,
+  open,
+  openExtensionPreferences,
+  showHUD,
+  showToast,
+  Toast,
+} from "@raycast/api";
 
 export type Track = {
   id: string | null;
@@ -155,6 +164,17 @@ export async function showError(error: unknown) {
           ? { title: "Set Sonora's Location", onAction: () => openExtensionPreferences() }
           : undefined,
   });
+}
+
+/** Updates the song shown next to the Now Playing command. It fails if that command is disabled. */
+export function refreshNowPlaying() {
+  return launchCommand({ name: "now-playing", type: LaunchType.Background }).catch(() => {});
+}
+
+/** Like `perform`, for actions that change what's playing. */
+export async function performPlayback(action: () => Promise<string>) {
+  await perform(action);
+  await refreshNowPlaying();
 }
 
 /** Runs a windowless command and shows the message it returns. */

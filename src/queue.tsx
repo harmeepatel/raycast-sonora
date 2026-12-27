@@ -1,6 +1,17 @@
 import { Action, ActionPanel, Alert, confirmAlert, Icon, Keyboard, List, showToast, Toast } from "@raycast/api";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ask, clock, Current, perform, Queue, QueueEntry, send, showError, Track } from "./sonora";
+import {
+  ask,
+  clock,
+  Current,
+  performPlayback,
+  Queue,
+  QueueEntry,
+  refreshNowPlaying,
+  send,
+  showError,
+  Track,
+} from "./sonora";
 
 /** How often the list catches up with Sonora while it's open. */
 const REFRESH = 2_000;
@@ -23,6 +34,11 @@ export default function QueueView() {
       await showError(gone ? new Error("That song is no longer in the queue") : error);
     }
     await reload();
+  }
+
+  async function control(command: "play" | "pause" | "next") {
+    await edit(() => send(command));
+    await refreshNowPlaying();
   }
 
   async function clear() {
@@ -51,7 +67,7 @@ export default function QueueView() {
           title="Play Now"
           icon={Icon.Play}
           onAction={() =>
-            perform(async () => {
+            performPlayback(async () => {
               if (index > 0) await send("queue", "move", uid, "0");
               await send("next");
               return `Playing ${track.title}`;
@@ -115,9 +131,9 @@ export default function QueueView() {
                 <Action
                   title={playing ? "Pause" : "Play"}
                   icon={playing ? Icon.Pause : Icon.Play}
-                  onAction={() => edit(() => send(playing ? "pause" : "play"))}
+                  onAction={() => control(playing ? "pause" : "play")}
                 />
-                <Action title="Next Song" icon={Icon.Forward} onAction={() => edit(() => send("next"))} />
+                <Action title="Next Song" icon={Icon.Forward} onAction={() => control("next")} />
               </ActionPanel>
             }
           />

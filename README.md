@@ -3,6 +3,7 @@
 Control the [Sonora](https://sonorahq.org) music player from Raycast.
 
 - **Search:** Search Music finds songs, albums, artists and playlists to play, play next, queue or open in Sonora
+- **Now Playing:** shows the current song next to the command's name, and its album art when you open it
 - **Queue:** see what's playing and what's next with album art, then play, reorder or remove songs, or clear the queue
 - **Playback:** Play / Pause, Next Song, Previous Song, Toggle Shuffle, Cycle Repeat, Toggle Mute, Volume
 - **Likes:** Like / Unlike Song
@@ -30,6 +31,8 @@ Assign hotkeys to the commands you use most in Raycast Settings â†’ Extensions â
 To choose your default playlist, run **Set Default Playlist** and pick one.
 
 To change the volume, type a level after **Volume**, such as `40`, or a step like `+5` or `-5`. The current level shows next to the command's name. Run it once to turn that on.
+
+**Now Playing** works the same way: run it once, and the current song shows next to its name. It can take up to 15 seconds to catch up when a song ends by itself.
 
 ## Good to know
 

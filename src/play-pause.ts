@@ -1,7 +1,7 @@
-import { ask, Current, perform, send } from "./sonora";
+import { ask, Current, performPlayback, send } from "./sonora";
 
 export default () =>
-  perform(async () => {
+  performPlayback(async () => {
     const current = await ask<Current | null>("current");
     const playing = current?.state === "playing" || current?.state === "loading";
     await send(playing ? "pause" : "play");

@@ -1,7 +1,7 @@
-import { perform, send } from "./sonora";
+import { performPlayback, send } from "./sonora";
 
 export default () =>
-  perform(async () => {
+  performPlayback(async () => {
     await send("next");
     return "Next song";
   });
