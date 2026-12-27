@@ -6,6 +6,8 @@
 
 Control the [Sonora](https://sonorahq.org) music player without leaving your keyboard.
 
+**[Get Sonora](https://sonorahq.org)** · [Sonora on GitHub](https://github.com/sonorahq/sonora) · [Get Raycast](https://www.raycast.com)
+
 </div>
 
 Search for music, see what's playing, manage the queue, change the volume and add the current song to your playlists, all from [Raycast](https://www.raycast.com). It works with the music services you've connected in Sonora.
