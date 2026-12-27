@@ -1,9 +1,9 @@
 import { launchCommand, LaunchType } from "@raycast/api";
-import { getQuickAddId } from "./quick-add-playlist";
+import { getFavoriteId } from "./favorite-playlist";
 import { addToPlaylist, currentSong, listPlaylists, perform, showError, songName } from "./sonora";
 
-export default async function QuickAdd() {
-  const id = await getQuickAddId();
+export default async function AddToFavoritePlaylist() {
+  const id = await getFavoriteId();
   if (!id) return pickOne();
   try {
     const [song, playlists] = await Promise.all([currentSong(), listPlaylists()]);

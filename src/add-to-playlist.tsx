@@ -1,25 +1,25 @@
 import { Action, ActionPanel, Icon, List, showToast, Toast } from "@raycast/api";
 import { useState } from "react";
-import { getQuickAddId, setQuickAddId } from "./quick-add-playlist";
+import { getFavoriteId, setFavoriteId } from "./favorite-playlist";
 import { addToPlaylist, currentSong, listPlaylists, perform, Playlist, songName } from "./sonora";
 import { useLoad } from "./use-load";
 
 async function load() {
-  const [song, playlists, quickAddId] = await Promise.all([currentSong(), listPlaylists(), getQuickAddId()]);
+  const [song, playlists, favoriteId] = await Promise.all([currentSong(), listPlaylists(), getFavoriteId()]);
   // Your own playlists first: those followed from someone else usually can't be changed.
   playlists.sort((a, b) => Number(b.owned) - Number(a.owned));
-  return { song, playlists, quickAddId };
+  return { song, playlists, favoriteId };
 }
 
 export default function AddToPlaylist() {
   const { data, isLoading } = useLoad(load);
   const [picked, setPicked] = useState<string>();
-  const quickAddId = picked ?? data?.quickAddId;
+  const favoriteId = picked ?? data?.favoriteId;
 
-  async function useForQuickAdd(playlist: Playlist) {
-    await setQuickAddId(playlist.id);
+  async function setAsFavorite(playlist: Playlist) {
+    await setFavoriteId(playlist.id);
     setPicked(playlist.id);
-    await showToast({ style: Toast.Style.Success, title: `Quick Add now uses ${playlist.name}` });
+    await showToast({ style: Toast.Style.Success, title: `${playlist.name} is now your favorite playlist` });
   }
 
   return (
@@ -30,7 +30,7 @@ export default function AddToPlaylist() {
           key={playlist.id}
           icon={Icon.Music}
           title={playlist.name}
-          accessories={playlist.id === quickAddId ? [{ tag: "Quick Add" }] : []}
+          accessories={playlist.id === favoriteId ? [{ tag: "Favorite" }] : []}
           actions={
             <ActionPanel>
               <Action
@@ -43,7 +43,7 @@ export default function AddToPlaylist() {
                   })
                 }
               />
-              <Action title="Use for Quick Add" icon={Icon.Bolt} onAction={() => useForQuickAdd(playlist)} />
+              <Action title="Set as Favorite Playlist" icon={Icon.Star} onAction={() => setAsFavorite(playlist)} />
             </ActionPanel>
           }
         />
