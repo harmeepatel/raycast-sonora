@@ -34,12 +34,27 @@ export async function claim(action: string) {
   }
 }
 
-/** How long ago, in milliseconds, an action was remembered. */
-export async function ageOf(action: string) {
+/** How long ago, in milliseconds, an action was remembered, if it was. */
+async function ageOf(action: string) {
   return stat(fileFor(action)).then(
     ({ mtimeMs }) => Date.now() - mtimeMs,
-    () => 0,
+    () => undefined,
   );
+}
+
+export async function isRemembered(action: string) {
+  const age = await ageOf(action);
+  return age !== undefined && age < REMEMBER_FOR;
+}
+
+/**
+ * For actions that need a second run to confirm. False the first time, and for one right after, which is an accidental
+ * double press.
+ */
+export async function isConfirmed(action: string) {
+  if ((await claim(action)) || ((await ageOf(action)) ?? 0) < 1_000) return false;
+  await release(action);
+  return true;
 }
 
 export async function release(action: string) {

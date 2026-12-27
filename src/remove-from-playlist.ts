@@ -1,5 +1,5 @@
 import { countCopies } from "./playlist-songs";
-import { ageOf, claim, release } from "./recent";
+import { isConfirmed } from "./recent";
 import { currentSong, editablePlaylists, perform, playlistSongId, removeFromPlaylist, songName } from "./sonora";
 
 export default () =>
@@ -13,13 +13,9 @@ export default () =>
 
     const songId = playlistSongId(song);
     const copies = await countCopies(song.provider, id, songId);
-    if (copies > 1) {
-      // Sonora can only remove every copy, so that takes a second run. One right after is an accidental double press.
-      const asking = `remove ${id} ${songId}`;
-      if ((await claim(asking)) || (await ageOf(asking)) < 1_000) {
-        return `${song.track.title} is in ${playlist.name} ${copies} times. Run again to remove them all`;
-      }
-      await release(asking);
+    // Sonora can only remove every copy, so that takes a second run.
+    if (copies > 1 && !(await isConfirmed(`remove ${id} ${songId}`))) {
+      return `${song.track.title} is in ${playlist.name} ${copies} times. Run again to remove them all`;
     }
 
     await removeFromPlaylist(playlist, song);

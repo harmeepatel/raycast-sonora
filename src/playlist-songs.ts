@@ -65,10 +65,19 @@ function isSameSong(saved: SavedSong, song: Track) {
   );
 }
 
-/** Whether Sonora has saved the playlist for this service before. */
-export async function isKnownPlaylist(provider: string, playlistId: string) {
+/** "1" when Sonora has saved the playlist for this service, "0" when it hasn't, or empty if that can't be read. */
+function savedState(provider: string, playlistId: string) {
   const key = quote(`${provider}/playlist-pages/${playlistId}`);
-  return (await query(`SELECT EXISTS (SELECT 1 FROM snapshots WHERE key = ${key})`)) === "1";
+  return query(`SELECT EXISTS (SELECT 1 FROM snapshots WHERE key = ${key})`);
+}
+
+export async function isKnownPlaylist(provider: string, playlistId: string) {
+  return (await savedState(provider, playlistId)) === "1";
+}
+
+/** Whether Sonora hasn't saved the playlist yet, as with a new one. */
+export async function isUnsavedPlaylist(provider: string, playlistId: string) {
+  return (await savedState(provider, playlistId)) === "0";
 }
 
 /** How many times Sonora's saved copy of the playlist has exactly this song. */

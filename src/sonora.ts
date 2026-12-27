@@ -10,8 +10,8 @@ import {
   Toast,
   updateCommandMetadata,
 } from "@raycast/api";
-import { collaborativePlaylists, isInPlaylist } from "./playlist-songs";
-import { claim, release } from "./recent";
+import { collaborativePlaylists, isInPlaylist, isUnsavedPlaylist } from "./playlist-songs";
+import { claim, isConfirmed, isRemembered, release } from "./recent";
 import { isAddRefused, logEnd } from "./refusal";
 
 export type Track = {
@@ -184,7 +184,7 @@ export function canHold(playlist: Playlist, song: Current) {
 /** What adding a song is remembered as. */
 const addTo = (playlist: Playlist, songId: string) => `add ${playlist.id} ${songId}`;
 
-/** Sends the song to the playlist. False when it was already there. */
+/** Sends the song to the playlist, unless it's already there or that needs confirming. */
 async function sendToPlaylist(playlist: Playlist, song: Current) {
   const id = playlistSongId(song);
   if (!canHold(playlist, song)) {
@@ -194,16 +194,25 @@ async function sendToPlaylist(playlist: Playlist, song: Current) {
   // Sonora would add a second copy. Its saved playlists don't show songs sent in the last few seconds, so those are
   // remembered here.
   const adding = addTo(playlist, id);
-  if (!(await claim(adding))) return false;
+  if (
+    song.provider !== null &&
+    !isLocal(playlist) &&
+    !(await isRemembered(adding)) &&
+    (await isUnsavedPlaylist(song.provider, playlist.id)) &&
+    !(await isConfirmed(`confirm ${adding}`))
+  ) {
+    return "unsure";
+  }
+  if (!(await claim(adding))) return "present";
   let isSent = false;
   try {
-    if (await isInPlaylist(song.provider, playlist.id, { ...song.track, id })) return false;
+    if (await isInPlaylist(song.provider, playlist.id, { ...song.track, id })) return "present";
     await send("playlist", "add", playlist.id, id);
     isSent = true;
   } finally {
     if (!isSent) await release(adding);
   }
-  return true;
+  return "sent";
 }
 
 /** Adds the song and says so at once, then warns if the service turns it down: Sonora doesn't wait for its answer. */
@@ -211,8 +220,11 @@ export async function addToPlaylist(playlist: Playlist, song: Current) {
   const start = await logEnd();
   let isSent = false;
   await perform(async () => {
-    isSent = await sendToPlaylist(playlist, song);
-    return isSent ? `Sent ${songName(song)} to ${playlist.name}` : `${songName(song)} is already in ${playlist.name}`;
+    const result = await sendToPlaylist(playlist, song);
+    isSent = result === "sent";
+    if (isSent) return `Sent ${songName(song)} to ${playlist.name}`;
+    if (result === "present") return `${songName(song)} is already in ${playlist.name}`;
+    return `Can't tell if ${song.track.title} is already in ${playlist.name}. Run again to add it anyway`;
   });
   if (!isSent || start === undefined || !(await isAddRefused(playlist.id, start))) return;
   // So it can be tried again right away.
