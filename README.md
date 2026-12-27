@@ -1,0 +1,42 @@
+# Sonora for Raycast
+
+Control the [Sonora](https://sonorahq.org) music player from Raycast.
+
+- **Playback:** Play / Pause, Next Song, Previous Song, Toggle Shuffle, Cycle Repeat, Toggle Mute, Volume Up, Volume Down
+- **Likes:** Like / Unlike Song
+- **Playlists:** Open Playlist, Add Current Song to Playlist, Quick Add Current Song
+
+## Install
+
+You need macOS, [Raycast](https://www.raycast.com), [Sonora](https://sonorahq.org) and [Node.js](https://nodejs.org) 22.22.2 or newer.
+
+1. Download the code: on this page, choose **Code → Download ZIP** and unzip it, or clone the repository.
+2. In Terminal, go to the downloaded folder and run:
+
+   ```bash
+   npm install && npm run dev
+   ```
+
+3. When the Sonora commands appear in Raycast, press `Ctrl+C` in Terminal. They stay installed.
+
+To update, download the latest code and run the same command again.
+
+## Set up
+
+Assign hotkeys to the commands you use most in Raycast Settings → Extensions → Sonora.
+
+To choose the Quick Add playlist, open **Add Current Song to Playlist**, select a playlist and run **Use for Quick Add** from the actions.
+
+## Good to know
+
+- Sonora has to be running. Commands go through the command line built into the app.
+- Playing or opening a playlist from the list works with Apple Music only for now.
+- If Sonora isn't in `/Applications`, set its location in the extension's settings.
+
+## Development
+
+`npm run dev` reloads the extension as you edit. `npm run build` checks that it builds.
+
+## License
+
+[MIT](LICENSE). This is an unofficial extension, not affiliated with Sonora or Raycast. The Sonora name and icon belong to the Sonora project.

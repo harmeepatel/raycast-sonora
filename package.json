@@ -1,0 +1,130 @@
+{
+  "$schema": "https://www.raycast.com/schemas/extension.json",
+  "name": "sonora",
+  "title": "Sonora",
+  "description": "Control the Sonora music player: playback, likes and playlists",
+  "icon": "icon.png",
+  "author": "your-raycast-username",
+  "platforms": [
+    "macOS"
+  ],
+  "categories": [
+    "Media"
+  ],
+  "license": "MIT",
+  "commands": [
+    {
+      "name": "play-pause",
+      "title": "Play / Pause",
+      "description": "Pause or resume playback",
+      "mode": "no-view",
+      "keywords": [
+        "toggle"
+      ]
+    },
+    {
+      "name": "next-track",
+      "title": "Next Song",
+      "description": "Skip to the next song",
+      "mode": "no-view",
+      "keywords": [
+        "skip"
+      ]
+    },
+    {
+      "name": "previous-track",
+      "title": "Previous Song",
+      "description": "Go back to the previous song",
+      "mode": "no-view",
+      "keywords": [
+        "back"
+      ]
+    },
+    {
+      "name": "toggle-like",
+      "title": "Like / Unlike Song",
+      "description": "Like or unlike the current song",
+      "mode": "no-view",
+      "keywords": [
+        "favorite",
+        "love"
+      ]
+    },
+    {
+      "name": "toggle-shuffle",
+      "title": "Toggle Shuffle",
+      "description": "Turn shuffle on or off",
+      "mode": "no-view"
+    },
+    {
+      "name": "cycle-repeat",
+      "title": "Cycle Repeat",
+      "description": "Switch repeat between off, all and one",
+      "mode": "no-view"
+    },
+    {
+      "name": "toggle-mute",
+      "title": "Toggle Mute",
+      "description": "Mute or unmute Sonora",
+      "mode": "no-view"
+    },
+    {
+      "name": "volume-up",
+      "title": "Volume Up",
+      "description": "Raise Sonora's volume by 10",
+      "mode": "no-view"
+    },
+    {
+      "name": "volume-down",
+      "title": "Volume Down",
+      "description": "Lower Sonora's volume by 10",
+      "mode": "no-view"
+    },
+    {
+      "name": "open-playlist",
+      "title": "Open Playlist",
+      "description": "Find a playlist, then play it or open it in Sonora",
+      "mode": "view"
+    },
+    {
+      "name": "add-to-playlist",
+      "title": "Add Current Song to Playlist",
+      "description": "Add the current song to a playlist you pick",
+      "mode": "view"
+    },
+    {
+      "name": "quick-add",
+      "title": "Quick Add Current Song",
+      "description": "Add the current song to your Quick Add playlist",
+      "mode": "no-view"
+    }
+  ],
+  "preferences": [
+    {
+      "name": "sonoraApp",
+      "title": "Sonora App",
+      "description": "The Sonora application to control",
+      "type": "textfield",
+      "required": false,
+      "default": "/Applications/Sonora.app"
+    }
+  ],
+  "dependencies": {
+    "@raycast/api": "1.104.25"
+  },
+  "devDependencies": {
+    "@raycast/eslint-config": "^2.2.0",
+    "@types/node": "22.19.17",
+    "@types/react": "19.0.10",
+    "eslint": "^9.0.0",
+    "prettier": "^3.0.0",
+    "typescript": "^5.8.0"
+  },
+  "scripts": {
+    "build": "ray build",
+    "dev": "ray develop",
+    "lint": "ray lint",
+    "fix-lint": "ray lint --fix",
+    "publish": "npx @raycast/api@latest publish"
+  }
+}
