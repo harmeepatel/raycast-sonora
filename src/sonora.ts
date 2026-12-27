@@ -218,6 +218,9 @@ export async function createPlaylist(name: string, songId: string) {
 /** What adding a song is remembered as. */
 const addTo = (playlist: Playlist, songId: string) => `add ${playlist.id} ${songId}`;
 
+/** What removing a song is remembered as. */
+export const removeOf = (playlist: Playlist, songId: string) => `remove ${playlist.id} ${songId}`;
+
 /** Sends the song to the playlist, unless it's already there or that needs confirming. */
 async function sendToPlaylist(playlist: Playlist, song: Current) {
   const id = playlistSongId(song);
@@ -235,6 +238,7 @@ async function sendToPlaylist(playlist: Playlist, song: Current) {
   if (!claim(adding)) return "present";
   try {
     await send("playlist", "add", playlist.id, id);
+    release(removeOf(playlist, id));
   } catch (error) {
     release(adding);
     throw error;

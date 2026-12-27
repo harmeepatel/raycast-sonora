@@ -1,5 +1,5 @@
 import { environment } from "@raycast/api";
-import { mkdirSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { mkdirSync, readdirSync, rmSync, statSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 // These files are tiny, so waiting for each one takes less time than handing it to another thread.
@@ -47,22 +47,37 @@ export function claim(action: string) {
   }
 }
 
-export function isRemembered(action: string) {
+/** Whether the action was remembered less than `within` milliseconds ago. */
+export function isRemembered(action: string, within = REMEMBER_FOR) {
   try {
-    return (ageOf(fileFor(action)) ?? REMEMBER_FOR) < REMEMBER_FOR;
+    return (ageOf(fileFor(action)) ?? within) < within;
   } catch {
     return false;
   }
 }
 
 /**
- * For actions that need a second run to confirm. False the first time, and for one right after, which is an accidental
- * double press.
+ * For actions that need a second run to confirm. False the first time, and for any that follows within a second of the
+ * last, so pressing over and over never confirms.
  */
 export function isConfirmed(action: string) {
-  if (claim(action) || (ageOf(fileFor(action)) ?? 0) < 1_000) return false;
+  if (claim(action)) return false;
+  if (isRemembered(action, 1_000)) {
+    remindOf(action);
+    return false;
+  }
   release(action);
   return true;
+}
+
+/** Counts from now again. */
+function remindOf(action: string) {
+  try {
+    const now = new Date();
+    utimesSync(fileFor(action), now, now);
+  } catch {
+    // It still counts from before.
+  }
 }
 
 export function release(action: string) {
