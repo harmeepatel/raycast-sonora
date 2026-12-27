@@ -10,7 +10,8 @@ import {
   Toast,
   updateCommandMetadata,
 } from "@raycast/api";
-import { collaborativePlaylists, forgetAdded, isInPlaylist, rememberAdded } from "./playlist-songs";
+import { collaborativePlaylists, isInPlaylist } from "./playlist-songs";
+import { claim, release } from "./recent";
 import { isAddRefused, logEnd } from "./refusal";
 
 export type Track = {
@@ -180,6 +181,9 @@ export function canHold(playlist: Playlist, song: Current) {
   return isLocal(playlist) === isFile(playlistSongId(song));
 }
 
+/** What adding a song is remembered as. */
+const addTo = (playlist: Playlist, songId: string) => `add ${playlist.id} ${songId}`;
+
 /** Sends the song to the playlist. False when it was already there. */
 async function sendToPlaylist(playlist: Playlist, song: Current) {
   const id = playlistSongId(song);
@@ -187,15 +191,17 @@ async function sendToPlaylist(playlist: Playlist, song: Current) {
     const reason = isFile(id) ? "Your own files can't go in" : "Only your own files can go in";
     throw new SonoraError(`${reason} ${playlist.name}`, "refused");
   }
-  // Sonora would add a second copy.
-  if (await isInPlaylist(song.provider, playlist.id, { ...song.track, id })) return false;
-  // Remembered first, so running the command twice in a row doesn't add it twice either.
-  await rememberAdded(playlist.id, id);
+  // Sonora would add a second copy. Its saved playlists don't show songs sent in the last few seconds, so those are
+  // remembered here.
+  const adding = addTo(playlist, id);
+  if (!(await claim(adding))) return false;
+  let isSent = false;
   try {
+    if (await isInPlaylist(song.provider, playlist.id, { ...song.track, id })) return false;
     await send("playlist", "add", playlist.id, id);
-  } catch (error) {
-    await forgetAdded(playlist.id, id);
-    throw error;
+    isSent = true;
+  } finally {
+    if (!isSent) await release(adding);
   }
   return true;
 }
@@ -210,7 +216,7 @@ export async function addToPlaylist(playlist: Playlist, song: Current) {
   });
   if (!isSent || start === undefined || !(await isAddRefused(playlist.id, start))) return;
   // So it can be tried again right away.
-  await forgetAdded(playlist.id, playlistSongId(song));
+  await release(addTo(playlist, playlistSongId(song)));
   await showHUD(`⚠️ ${songName(song)} wasn't added to ${playlist.name}`);
 }
 
@@ -219,7 +225,7 @@ export async function removeFromPlaylist(playlist: Playlist, song: Current) {
   if (!song.track.id) throw new SonoraError("This song can't be removed from a playlist", "refused");
   try {
     await send("playlist", "remove", playlist.id, song.track.id);
-    await forgetAdded(playlist.id, song.track.id);
+    await release(addTo(playlist, song.track.id));
   } catch (error) {
     if (error instanceof SonoraError && error.message.startsWith("Nothing found")) {
       throw new SonoraError(`This song isn't in ${playlist.name}`, "refused");
