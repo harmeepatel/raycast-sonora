@@ -14,6 +14,7 @@ import {
   showError,
   Track,
 } from "./sonora";
+import { nextSong } from "./skip";
 
 /** How often the list catches up with Sonora while it's open. */
 const REFRESH = 2_000;
@@ -30,7 +31,7 @@ export default function QueueView() {
 
   /** Changes the queue and leaves the window open. */
   async function edit(
-    change: () => Promise<void>,
+    change: () => Promise<unknown>,
     done?: string,
     // Any change can bring another song up next.
     shownBy: readonly SongCommand[] = ["next-track"],
@@ -45,7 +46,8 @@ export default function QueueView() {
   }
 
   function control(command: "play" | "pause" | "next") {
-    return edit(() => send(command), undefined, command === "next" ? SONG_COMMANDS : ["now-playing"]);
+    if (command === "next") return edit(nextSong, undefined, SONG_COMMANDS);
+    return edit(() => send(command), undefined, ["now-playing"]);
   }
 
   async function clear() {
