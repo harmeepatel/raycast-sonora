@@ -83,6 +83,16 @@
       ]
     },
     {
+      "name": "copy-link",
+      "title": "Copy Song Link",
+      "description": "Copy a link to the current song",
+      "mode": "no-view",
+      "keywords": [
+        "share",
+        "url"
+      ]
+    },
+    {
       "name": "toggle-shuffle",
       "title": "Toggle Shuffle",
       "description": "Turn shuffle on or off",

@@ -75,6 +75,7 @@ function HitActions({ hit }: { hit: Hit }) {
           })
         }
       />
+      <Action.CopyToClipboard title="Copy Link" content={hit.link} />
     </ActionPanel>
   );
 }

@@ -6,7 +6,7 @@
 - See the current song right in Raycast's search
 - See, reorder and clear the queue, with album art
 - Control playback, volume, shuffle and repeat
-- Like or unlike the current song
+- Like or unlike the current song, or copy a link to it
 - Play or open a playlist
 - Add the current song to a playlist, or straight to one of four you set, each with its own command
 - Remove the current song from the playlist it's playing from
