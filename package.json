@@ -3,7 +3,7 @@
   "name": "sonora",
   "title": "Sonora",
   "description": "Control the Sonora music player: playback, likes and playlists",
-  "icon": "icon.png",
+  "icon": "sonora.png",
   "author": "your-raycast-username",
   "platforms": [
     "macOS"
@@ -145,7 +145,8 @@
       "name": "quick-add",
       "title": "Add Current Song to Default Playlist",
       "description": "Add the current song to the playlist you set as default",
-      "mode": "no-view"
+      "mode": "no-view",
+      "interval": "10m"
     },
     {
       "name": "set-default-playlist",
