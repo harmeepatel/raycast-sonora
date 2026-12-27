@@ -17,6 +17,8 @@ import {
 const REFRESH = 2_000;
 /** The most upcoming songs Sonora lists. */
 const LIMIT = 100;
+/** The largest album art, in points, that fits above the song's details without being cut off. */
+const ART_SIZE = "180";
 
 export default function QueueView() {
   const { queue, state, isLoading, reload } = useQueue();
@@ -186,8 +188,8 @@ function Song({ id, track, tag, actions }: { id: string; track: Track; tag?: str
 function artwork(cover: string) {
   try {
     const url = new URL(cover);
-    url.searchParams.set("raycast-width", "240");
-    url.searchParams.set("raycast-height", "240");
+    url.searchParams.set("raycast-width", ART_SIZE);
+    url.searchParams.set("raycast-height", ART_SIZE);
     return url.href.replace(/[()]/g, (bracket) => (bracket === "(" ? "%28" : "%29"));
   } catch {
     return cover;
