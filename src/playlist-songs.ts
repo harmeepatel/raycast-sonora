@@ -90,6 +90,12 @@ function isSameSong(saved: SavedSong, song: Track) {
   );
 }
 
+/** How many times Sonora's saved copy of the playlist has exactly this song. */
+export async function countCopies(provider: string | null, playlistId: string, songId: string) {
+  if (provider === null) return 0;
+  return (await savedSongs(provider, playlistId)).filter((saved) => saved.id === songId).length;
+}
+
 export async function isInPlaylist(provider: string | null, playlistId: string, song: Track & { id: string }) {
   if (name(playlistId, song.id) in (await recentlyAdded())) return true;
   return provider !== null && (await savedSongs(provider, playlistId)).some((saved) => isSameSong(saved, song));

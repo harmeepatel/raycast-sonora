@@ -34,6 +34,14 @@ export async function claim(action: string) {
   }
 }
 
+/** How long ago, in milliseconds, an action was remembered. */
+export async function ageOf(action: string) {
+  return stat(fileFor(action)).then(
+    ({ mtimeMs }) => Date.now() - mtimeMs,
+    () => 0,
+  );
+}
+
 export async function release(action: string) {
   await rm(fileFor(action), { force: true }).catch(() => {});
 }
