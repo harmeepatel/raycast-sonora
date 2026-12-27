@@ -8,6 +8,7 @@ Control the [Sonora](https://sonorahq.org) music player from Raycast.
 - **Playback:** Play / Pause, Next Song, Previous Song, Toggle Shuffle, Cycle Repeat, Toggle Mute, Volume
 - **Songs:** Like / Unlike Song, Copy Song Link
 - **Playlists:** Open Playlist, Add Current Song to Playlist, Add Current Song to Default Playlist, Add Current Song to Playlist 2, 3 and 4, Set Default Playlist, Create Playlist from Current Song, Remove Current Song from Playlist
+- **Services:** Switch Music Service, between the ones you've connected in Sonora
 
 ## Install
 
@@ -39,6 +40,7 @@ To change the volume, type a level after **Volume**, such as `40`, or a step lik
 - Sonora has to be running. Commands go through the command line built into the app.
 - Playing or opening a playlist from the list works with Apple Music only for now.
 - Copy Song Link works with Apple Music, Spotify, Tidal, Deezer and YouTube Music. Your own files and uploads have no link to share.
+- Switching services stops the music and clears the queue, so Raycast asks first.
 - If Sonora isn't in `/Applications`, set its location in the extension's settings.
 
 ## Development

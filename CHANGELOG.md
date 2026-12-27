@@ -11,3 +11,4 @@
 - Add the current song to a playlist, or straight to one of four you set, each with its own command
 - Create a playlist from the current song
 - Remove the current song from the playlist it's playing from
+- Switch between your connected music services

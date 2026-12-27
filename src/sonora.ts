@@ -33,6 +33,13 @@ export type Current = {
 
 export type Playlist = { id: string; name: string; public: boolean; owned: boolean };
 
+export type Service = {
+  slug: string;
+  /** Whether Sonora has an account for it. */
+  stored: boolean;
+  current: boolean;
+};
+
 export type QueueEntry = {
   track: Track;
   /** Part of what's playing, added by hand, or suggested by Sonora once the rest has played. */
@@ -75,9 +82,9 @@ function appPath() {
 }
 
 /** Runs Sonora's own command line, which talks to the running app over a local socket. */
-function run(args: string[], signal?: AbortSignal): Promise<string> {
+function run(args: string[], options: { signal?: AbortSignal; timeout?: number } = {}): Promise<string> {
   return new Promise((resolve, reject) => {
-    execFile(`${appPath()}/Contents/MacOS/sonora`, args, { timeout: 15_000, signal }, (error, stdout, stderr) => {
+    execFile(`${appPath()}/Contents/MacOS/sonora`, args, { timeout: 15_000, ...options }, (error, stdout, stderr) => {
       if (!error) return resolve(stdout);
       if (error.code === "ENOENT") return reject(new SonoraError("Sonora isn't installed there", "not-found"));
       if (error.code === NOT_RUNNING) return reject(new SonoraError("Sonora isn't running", "not-running"));
@@ -104,9 +111,14 @@ export async function currentSong(): Promise<Current> {
   return current;
 }
 
+/** Answers once the service has signed in, which can take a while. */
+export async function switchService(slug: string) {
+  await run(["provider", "--", slug], { timeout: 60_000 });
+}
+
 export async function search(text: string, signal: AbortSignal): Promise<Hit[]> {
   // "--" keeps a search like "-1" from being read as an option.
-  return JSON.parse(await run(["--json", "search", "-n", "100", "--", text], signal)) as Hit[];
+  return JSON.parse(await run(["--json", "search", "-n", "100", "--", text], { signal })) as Hit[];
 }
 
 export function listPlaylists() {

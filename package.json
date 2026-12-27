@@ -189,6 +189,16 @@
       "title": "Remove Current Song from Playlist",
       "description": "Remove the current song from the playlist it's playing from, and keep it in your library",
       "mode": "no-view"
+    },
+    {
+      "name": "switch-service",
+      "title": "Switch Music Service",
+      "description": "Change which of your connected music services Sonora uses",
+      "mode": "view",
+      "keywords": [
+        "provider",
+        "account"
+      ]
     }
   ],
   "preferences": [
