@@ -14,6 +14,17 @@
   "license": "MIT",
   "commands": [
     {
+      "name": "search",
+      "title": "Search Music",
+      "description": "Find songs, albums, artists and playlists, then play or queue them",
+      "mode": "view",
+      "keywords": [
+        "find",
+        "play",
+        "queue"
+      ]
+    },
+    {
       "name": "play-pause",
       "title": "Play / Pause",
       "description": "Pause or resume playback",

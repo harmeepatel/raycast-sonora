@@ -13,6 +13,17 @@ export type Current = {
 
 export type Playlist = { id: string; name: string; public: boolean; owned: boolean };
 
+export type Hit = {
+  kind: "song" | "album" | "artist" | "playlist";
+  id: string;
+  title: string;
+  /** The artists, or a playlist's owner. Empty for an artist. */
+  by: string;
+  /** In seconds, for a song. */
+  duration: number | null;
+  link: string;
+};
+
 /** Exit code of the `sonora` command when the app isn't open. */
 const NOT_RUNNING = 3;
 
@@ -30,14 +41,15 @@ function appPath() {
 }
 
 /** Runs Sonora's own command line, which talks to the running app over a local socket. */
-function run(args: string[]): Promise<string> {
+function run(args: string[], signal?: AbortSignal): Promise<string> {
   return new Promise((resolve, reject) => {
-    execFile(`${appPath()}/Contents/MacOS/sonora`, args, { timeout: 15_000 }, (error, stdout, stderr) => {
+    execFile(`${appPath()}/Contents/MacOS/sonora`, args, { timeout: 15_000, signal }, (error, stdout, stderr) => {
       if (!error) return resolve(stdout);
       if (error.code === "ENOENT") return reject(new SonoraError("Sonora isn't installed there", "not-found"));
       if (error.code === NOT_RUNNING) return reject(new SonoraError("Sonora isn't running", "not-running"));
       const reason = error.killed ? "Sonora took too long to answer" : stderr.trim().replace(/^sonora: /, "");
-      reject(new SonoraError(reason || "Sonora refused the command", "refused"));
+      const message = reason || "Sonora refused the command";
+      reject(new SonoraError(message[0].toUpperCase() + message.slice(1), "refused"));
     });
   });
 }
@@ -58,6 +70,11 @@ export async function currentSong(): Promise<Current> {
   return current;
 }
 
+export async function search(text: string, signal: AbortSignal): Promise<Hit[]> {
+  // "--" keeps a search like "-1" from being read as an option.
+  return JSON.parse(await run(["--json", "search", "-n", "100", "--", text], signal)) as Hit[];
+}
+
 export function listPlaylists() {
   return ask<Playlist[]>("playlist", "list");
 }
@@ -65,6 +82,18 @@ export function listPlaylists() {
 /** Your own playlists first: those followed from someone else usually can't be changed. */
 export function ownedFirst(playlists: Playlist[]) {
   return playlists.toSorted((a, b) => Number(b.owned) - Number(a.owned));
+}
+
+/** 192 as "3:12", 3723 as "1:02:03". */
+export function clock(seconds: number) {
+  const parts = [Math.floor(seconds / 3600), Math.floor(seconds / 60) % 60, seconds % 60];
+  if (!parts[0]) parts.shift();
+  return parts.map((part, index) => (index ? String(part).padStart(2, "0") : part)).join(":");
+}
+
+/** Opens a song, album, artist or playlist page in the app. */
+export function openInSonora(link: string) {
+  return open(`sonora://open?url=${encodeURIComponent(link)}`);
 }
 
 export function songName({ track }: Current) {
@@ -82,7 +111,7 @@ export async function removeFromPlaylist(playlist: Playlist, song: Current) {
   try {
     await send("playlist", "remove", playlist.id, song.track.id);
   } catch (error) {
-    if (error instanceof SonoraError && error.message.startsWith("nothing found")) {
+    if (error instanceof SonoraError && error.message.startsWith("Nothing found")) {
       throw new SonoraError(`This song isn't in ${playlist.name}`, "refused");
     }
     throw error;

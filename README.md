@@ -2,6 +2,7 @@
 
 Control the [Sonora](https://sonorahq.org) music player from Raycast.
 
+- **Search:** Search Music finds songs, albums, artists and playlists to play, play next, queue or open in Sonora
 - **Playback:** Play / Pause, Next Song, Previous Song, Toggle Shuffle, Cycle Repeat, Toggle Mute, Volume
 - **Likes:** Like / Unlike Song
 - **Playlists:** Open Playlist, Add Current Song to Playlist, Add Current Song to Default Playlist, Set Default Playlist, Remove Current Song from Playlist

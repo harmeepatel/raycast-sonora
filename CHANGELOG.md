@@ -2,6 +2,7 @@
 
 ## [Initial Version] - {PR_MERGE_DATE}
 
+- Search for music, then play or queue it
 - Control playback, volume, shuffle and repeat
 - Like or unlike the current song
 - Play or open a playlist
