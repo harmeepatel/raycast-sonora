@@ -168,6 +168,23 @@
       "mode": "view"
     },
     {
+      "name": "create-playlist",
+      "title": "Create Playlist from Current Song",
+      "description": "Start a new playlist with the current song in it",
+      "mode": "no-view",
+      "arguments": [
+        {
+          "name": "name",
+          "type": "text",
+          "placeholder": "Playlist name",
+          "required": true
+        }
+      ],
+      "keywords": [
+        "new"
+      ]
+    },
+    {
       "name": "remove-from-playlist",
       "title": "Remove Current Song from Playlist",
       "description": "Remove the current song from the playlist it's playing from, and keep it in your library",

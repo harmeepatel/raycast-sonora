@@ -7,7 +7,7 @@ Control the [Sonora](https://sonorahq.org) music player from Raycast.
 - **Queue:** see what's playing and what's next with album art, then play, reorder or remove songs, or clear the queue
 - **Playback:** Play / Pause, Next Song, Previous Song, Toggle Shuffle, Cycle Repeat, Toggle Mute, Volume
 - **Songs:** Like / Unlike Song, Copy Song Link
-- **Playlists:** Open Playlist, Add Current Song to Playlist, Add Current Song to Default Playlist, Add Current Song to Playlist 2, 3 and 4, Set Default Playlist, Remove Current Song from Playlist
+- **Playlists:** Open Playlist, Add Current Song to Playlist, Add Current Song to Default Playlist, Add Current Song to Playlist 2, 3 and 4, Set Default Playlist, Create Playlist from Current Song, Remove Current Song from Playlist
 
 ## Install
 

@@ -9,4 +9,5 @@
 - Like or unlike the current song, or copy a link to it
 - Play or open a playlist
 - Add the current song to a playlist, or straight to one of four you set, each with its own command
+- Create a playlist from the current song
 - Remove the current song from the playlist it's playing from
