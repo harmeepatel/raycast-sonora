@@ -1,16 +1,24 @@
-import { Action, ActionPanel, Icon, List } from "@raycast/api";
-import { getSlots, useSlots } from "./quick-playlists";
-import { addToPlaylist, currentSong, listPlaylists, ownedFirst, perform, songName } from "./sonora";
+import { Action, ActionPanel, Icon, List, showToast, Toast } from "@raycast/api";
+import { useState } from "react";
+import { getDefaultId, setDefaultId } from "./default-playlist";
+import { addToPlaylist, currentSong, listPlaylists, ownedFirst, perform, Playlist, songName } from "./sonora";
 import { useLoad } from "./use-load";
 
 async function load() {
-  const [song, playlists, slots] = await Promise.all([currentSong(), listPlaylists(), getSlots()]);
-  return { song, playlists: ownedFirst(playlists), slots };
+  const [song, playlists, defaultId] = await Promise.all([currentSong(), listPlaylists(), getDefaultId()]);
+  return { song, playlists: ownedFirst(playlists), defaultId };
 }
 
 export default function AddToPlaylist() {
   const { data, isLoading } = useLoad(load);
-  const slots = useSlots(data?.slots);
+  const [picked, setPicked] = useState<string>();
+  const defaultId = picked ?? data?.defaultId;
+
+  async function setAsDefault(playlist: Playlist) {
+    await setDefaultId(playlist.id);
+    setPicked(playlist.id);
+    await showToast({ style: Toast.Style.Success, title: `${playlist.name} is now your default playlist` });
+  }
 
   return (
     <List isLoading={isLoading} searchBarPlaceholder={data ? `Add ${songName(data.song)} to…` : "Search playlists"}>
@@ -20,7 +28,7 @@ export default function AddToPlaylist() {
           key={playlist.id}
           icon={Icon.Music}
           title={playlist.name}
-          accessories={slots.tags(playlist)}
+          accessories={playlist.id === defaultId ? [{ tag: "Default" }] : []}
           actions={
             <ActionPanel>
               <Action
@@ -33,7 +41,7 @@ export default function AddToPlaylist() {
                   })
                 }
               />
-              {slots.actions(playlist)}
+              <Action title="Set as Default Playlist" icon={Icon.Pin} onAction={() => setAsDefault(playlist)} />
             </ActionPanel>
           }
         />

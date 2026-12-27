@@ -1,16 +1,15 @@
 import { Action, ActionPanel, Icon, List } from "@raycast/api";
-import { getSlots, setSlot, useSlots } from "./quick-playlists";
+import { getDefaultId, setDefaultId } from "./default-playlist";
 import { listPlaylists, ownedFirst, perform } from "./sonora";
 import { useLoad } from "./use-load";
 
 async function load() {
-  const [playlists, slots] = await Promise.all([listPlaylists(), getSlots()]);
-  return { playlists: ownedFirst(playlists), slots };
+  const [playlists, defaultId] = await Promise.all([listPlaylists(), getDefaultId()]);
+  return { playlists: ownedFirst(playlists), defaultId };
 }
 
 export default function SetDefaultPlaylist() {
   const { data, isLoading } = useLoad(load);
-  const slots = useSlots(data?.slots);
 
   return (
     <List isLoading={isLoading} searchBarPlaceholder="Choose your default playlist">
@@ -20,7 +19,7 @@ export default function SetDefaultPlaylist() {
           key={playlist.id}
           icon={Icon.Music}
           title={playlist.name}
-          accessories={slots.tags(playlist)}
+          accessories={playlist.id === data.defaultId ? [{ tag: "Default" }] : []}
           actions={
             <ActionPanel>
               <Action
@@ -28,12 +27,11 @@ export default function SetDefaultPlaylist() {
                 icon={Icon.Pin}
                 onAction={() =>
                   perform(async () => {
-                    await setSlot(1, playlist.id);
+                    await setDefaultId(playlist.id);
                     return `${playlist.name} is now your default playlist`;
                   })
                 }
               />
-              {slots.actions(playlist, [2, 3, 4])}
             </ActionPanel>
           }
         />
