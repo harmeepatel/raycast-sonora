@@ -1,4 +1,5 @@
 import { Action, ActionPanel, confirmAlert, Icon, List, showToast, Toast } from "@raycast/api";
+import { refreshDefaultName } from "./default-playlist";
 import { ask, performPlayback, Queue, Service, showError, switchService } from "./sonora";
 import { useLoad } from "./use-load";
 
@@ -47,6 +48,7 @@ export default function SwitchService() {
       }
       return `Switched to ${name}`;
     });
+    await refreshDefaultName();
   }
 
   return (

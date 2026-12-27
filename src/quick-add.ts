@@ -10,20 +10,25 @@ import {
   showError,
 } from "./sonora";
 
+/** Shows the playlist's name next to the command. */
+async function showDefault() {
+  const [id, playlists] = await Promise.all([getDefaultId(), listPlaylists()]);
+  await showBesideName(playlists.find((each) => each.id === id)?.name);
+}
+
 export default async function AddToDefaultPlaylist() {
-  const id = await getDefaultId();
   if (environment.launchType === LaunchType.Background) {
-    // Only shows the playlist's name next to the command.
-    const playlists = id ? await listPlaylists().catch(() => []) : [];
-    await showBesideName(playlists.find((each) => each.id === id)?.name);
+    // Sonora may be closed, which isn't worth a message here.
+    await showDefault().catch(() => showBesideName());
     return;
   }
-  if (!id) return pickOne();
   try {
+    const id = await getDefaultId();
+    if (!id) return await pickOne();
     const [song, playlists, editable] = await Promise.all([currentSong(), listPlaylists(), editablePlaylists()]);
     const playlist = playlists.find((each) => each.id === id);
-    // Gone, or it belongs to another provider than the current one.
-    if (!playlist) return pickOne();
+    // Gone, or it belongs to another service than the current one.
+    if (!playlist) return await pickOne();
     if (!editable.some((each) => each.id === id)) throw new Error(`You can't add songs to ${playlist.name}`);
     await perform(() => addToPlaylist(playlist, song));
     await showBesideName(playlist.name);

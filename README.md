@@ -29,7 +29,7 @@ To update, download the latest code and run the same command again.
 
 Assign hotkeys to the commands you use most in Raycast Settings → Extensions → Sonora.
 
-To choose your default playlist, run **Set Default Playlist** and pick one. Its name shows next to **Add Current Song to Default Playlist**.
+To choose your default playlist, run **Set Default Playlist** and pick one. Its name shows next to **Add Current Song to Default Playlist**. Each music service has its own default.
 
 To change the volume, type a level after **Volume**, such as `40`, or a step like `+5` or `-5`. The current level shows next to the command's name. Run it once to turn that on.
 
