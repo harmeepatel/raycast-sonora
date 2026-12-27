@@ -1,14 +1,12 @@
 import { Action, ActionPanel, Icon, List, showToast, Toast } from "@raycast/api";
 import { useState } from "react";
 import { getDefaultId, setDefaultId } from "./default-playlist";
-import { addToPlaylist, currentSong, listPlaylists, perform, Playlist, songName } from "./sonora";
+import { addToPlaylist, currentSong, listPlaylists, ownedFirst, perform, Playlist, songName } from "./sonora";
 import { useLoad } from "./use-load";
 
 async function load() {
   const [song, playlists, defaultId] = await Promise.all([currentSong(), listPlaylists(), getDefaultId()]);
-  // Your own playlists first: those followed from someone else usually can't be changed.
-  playlists.sort((a, b) => Number(b.owned) - Number(a.owned));
-  return { song, playlists, defaultId };
+  return { song, playlists: ownedFirst(playlists), defaultId };
 }
 
 export default function AddToPlaylist() {

@@ -60,6 +60,11 @@ export function listPlaylists() {
   return ask<Playlist[]>("playlist", "list");
 }
 
+/** Your own playlists first: those followed from someone else usually can't be changed. */
+export function ownedFirst(playlists: Playlist[]) {
+  return playlists.toSorted((a, b) => Number(b.owned) - Number(a.owned));
+}
+
 export function songName({ track }: Current) {
   return track.artists.length ? `${track.title} – ${track.artists.join(", ")}` : track.title;
 }
