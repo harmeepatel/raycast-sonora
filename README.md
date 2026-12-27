@@ -1,14 +1,70 @@
+<div align="center">
+
+<img src="assets/sonora.png" width="96" alt="Sonora icon">
+
 # Sonora for Raycast
 
-Control the [Sonora](https://sonorahq.org) music player from Raycast.
+Control the [Sonora](https://sonorahq.org) music player without leaving your keyboard.
 
-- **Search:** Search Music finds songs, albums, artists and playlists to play, play next, queue or open in Sonora
-- **Now Playing:** shows the current song next to the command's name, and its album art when you open it
-- **Queue:** see what's playing and what's next with album art, then play, reorder or remove songs, or clear the queue
-- **Playback:** Play / Pause, Next Song, Previous Song, Toggle Shuffle, Cycle Repeat, Toggle Mute, Volume
-- **Songs:** Like / Unlike Song, Copy Song Link
-- **Playlists:** Open Playlist, Add Current Song to Playlist, Add Current Song to Default Playlist, Set Default Playlist, Create Playlist from Current Song, Remove Current Song from Playlist
-- **Services:** Switch Music Service, between the ones you've connected in Sonora
+</div>
+
+Search for music, see what's playing, manage the queue, change the volume and add the current song to your playlists, all from [Raycast](https://www.raycast.com). It works with the music services you've connected in Sonora.
+
+## Screenshots
+
+**Now Playing and Queue:** both open here, with the current song, its album art and what's next.
+
+<img src="media/queue.png" width="720" alt="The queue in Raycast, with the current song and its album art above the songs that are next">
+
+**Volume:** the current level shows next to the command. Type a new level, or a step like `-5`.
+
+<img src="media/volume.png" width="720" alt="The Volume command in Raycast's search, showing 100% with -5 typed as the new level">
+
+## Commands
+
+### Search and queue
+
+| Command          | What it does                                                                 |
+| ---------------- | ---------------------------------------------------------------------------- |
+| **Search Music** | Find songs, albums, artists and playlists, then play, queue or open them     |
+| **Now Playing**  | See the current song next to the command, and its album art when you open it |
+| **Queue**        | See what's playing and what's next, then play, reorder or remove songs       |
+
+### Playback
+
+| Command            | What it does                                                               |
+| ------------------ | -------------------------------------------------------------------------- |
+| **Play / Pause**   | Pause or resume playback                                                   |
+| **Next Song**      | Skip to the next song                                                      |
+| **Previous Song**  | Go back to the previous song                                               |
+| **Toggle Shuffle** | Turn shuffle on or off                                                     |
+| **Cycle Repeat**   | Switch repeat between off, all and one                                     |
+| **Volume**         | Set the volume, such as `40`, or change it by a step, such as `+5` or `-5` |
+| **Toggle Mute**    | Mute or unmute Sonora                                                      |
+
+### Current song
+
+| Command                | What it does                    |
+| ---------------------- | ------------------------------- |
+| **Like / Unlike Song** | Like or unlike the current song |
+| **Copy Song Link**     | Copy a link to the current song |
+
+### Playlists
+
+| Command                                  | What it does                                                                             |
+| ---------------------------------------- | ---------------------------------------------------------------------------------------- |
+| **Open Playlist**                        | Find a playlist, then play it or open it in Sonora                                       |
+| **Add Current Song to Playlist**         | Add the current song to a playlist you pick                                              |
+| **Add Current Song to Default Playlist** | Add the current song to your default playlist in one step                                |
+| **Set Default Playlist**                 | Choose your default playlist                                                             |
+| **Create Playlist from Current Song**    | Start a new playlist with the current song in it                                         |
+| **Remove Current Song from Playlist**    | Take the current song out of the playlist it's playing from, and keep it in your library |
+
+### Services
+
+| Command                  | What it does                                              |
+| ------------------------ | --------------------------------------------------------- |
+| **Switch Music Service** | Change which of your connected music services Sonora uses |
 
 ## Install
 
