@@ -20,9 +20,9 @@ export default () =>
     if (!playlist || !(await isEditable(playlist))) throw new Error("You can't remove songs from this playlist");
 
     const songId = playlistSongId(song);
-    const copies = await countCopies(song.provider, id, songId);
+    const copies = countCopies(song.provider, id, songId);
     // Sonora can only remove every copy, so that takes a second run.
-    if (copies > 1 && !(await isConfirmed(`remove ${id} ${songId}`))) {
+    if (copies > 1 && !isConfirmed(`remove ${id} ${songId}`)) {
       return `${song.track.title} is in ${playlist.name} ${copies} times. Run again to remove them all`;
     }
 

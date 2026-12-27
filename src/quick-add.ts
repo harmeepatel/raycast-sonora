@@ -26,9 +26,12 @@ export default async function AddToDefaultPlaylist() {
     return;
   }
   try {
+    // Asked for at the same time, though they only matter with a default.
+    const asked = Promise.all([currentSong(), listPlaylists()]);
+    asked.catch(() => {});
     const id = await getDefaultId();
     if (!id) return await pickOne();
-    const [song, playlists] = await Promise.all([currentSong(), listPlaylists()]);
+    const [song, playlists] = await asked;
     const playlist = playlists.find((each) => each.id === id);
     if (!playlist) {
       if (await isLoading(id, playlists)) throw new Error("Sonora is still loading your playlists. Try again shortly");

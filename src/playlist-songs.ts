@@ -9,10 +9,10 @@ const CACHE = join(homedir(), "Library/Caches/sonora/cache.sqlite");
 const keyOf = (provider: string, playlistId: string) => `${provider}/playlist-pages/${playlistId}`;
 
 /** Reads Sonora's saved playlists. Nothing when there are none to read. */
-async function query<T>(read: (saved: DatabaseSync) => T) {
+function query<T>(read: (saved: DatabaseSync) => T) {
   try {
-    // Loaded here, so that without it everything else still works.
-    const { DatabaseSync } = await import("node:sqlite");
+    // Much faster than an import, and without it everything else still works.
+    const { DatabaseSync } = process.getBuiltinModule("node:sqlite");
     const saved = new DatabaseSync(CACHE, { readOnly: true, timeout: 500 });
     try {
       return read(saved);
@@ -25,8 +25,8 @@ async function query<T>(read: (saved: DatabaseSync) => T) {
 }
 
 /** Which of these playlists several people can change. Sonora's command line doesn't mark them. */
-export async function collaborativePlaylists(provider: string, playlistIds: string[]) {
-  const found = await query((saved) => {
+export function collaborativePlaylists(provider: string, playlistIds: string[]) {
+  const found = query((saved) => {
     // The playlist comes before its songs, so reading the start of each is enough, and much faster.
     const start = saved.prepare("SELECT substr(value, 1, 8000) AS text FROM snapshots WHERE key = ?");
     return playlistIds.filter((id) => {
@@ -45,13 +45,39 @@ type SavedSong = {
   duration: { secs: number };
 };
 
-/** The songs in Sonora's saved copy of the playlist. Empty when it can't be read, and nothing when there is none. */
-async function savedSongs(provider: string, playlistId: string) {
-  const copy = await query((saved) => {
-    const row = saved.prepare("SELECT value FROM snapshots WHERE key = ?").get(keyOf(provider, playlistId));
-    return { songs: row && ((JSON.parse(String(row.value)) as { tracks?: SavedSong[] }).tracks ?? []) };
+/** Sonora's saved copy of the playlist, as bytes. Empty when it can't be read, and nothing when there is none. */
+function savedCopy(provider: string, playlistId: string) {
+  const copy = query((saved) => {
+    const find = saved.prepare("SELECT CAST(value AS BLOB) AS bytes FROM snapshots WHERE key = ?");
+    const bytes = find.get(keyOf(provider, playlistId))?.bytes as Uint8Array | undefined;
+    return { bytes: bytes && Buffer.from(bytes.buffer, bytes.byteOffset, bytes.length) };
   });
-  return copy ? copy.songs : [];
+  return copy ? copy.bytes : Buffer.alloc(0);
+}
+
+function songsIn(copy: Buffer) {
+  try {
+    return (JSON.parse(copy.toString()) as { tracks?: SavedSong[] }).tracks ?? [];
+  } catch {
+    return [];
+  }
+}
+
+/** Matches exactly this text in a pattern. */
+const literal = (text: string) => text.replace(/[\\^$.*+?()[\]{}|/]/g, "\\$&");
+
+/** Whether the copy has the song. It can hold thousands, so its text is searched before building all of them. */
+function hasSong(copy: Buffer, song: Track & { id: string }) {
+  const id = JSON.stringify(song.id);
+  const title = JSON.stringify(song.title);
+  // One byte per character is the quickest to make and search. It garbles accents, but the same way on both sides.
+  const text = copy.toString("latin1");
+  if (text.includes(Buffer.from(`{"id":${id},"name":${title}`).toString("latin1"))) return true;
+
+  // Upper and lower case of accented letters only match in the real text.
+  const isPlain = /^[ -~]*$/.test(title);
+  const either = new RegExp(`${literal(id)}|${literal(title)}`, "iu");
+  return either.test(isPlain ? text : copy.toString()) && songsIn(copy).some((saved) => isSameSong(saved, song));
 }
 
 /** Also true for the same recording from another album, which has an id of its own. */
@@ -69,25 +95,21 @@ function isSameSong(saved: SavedSong, song: Track) {
 }
 
 /** Whether Sonora has saved the playlist for this service. */
-export async function isKnownPlaylist(provider: string, playlistId: string) {
-  return Boolean(
-    await query((saved) => saved.prepare("SELECT 1 FROM snapshots WHERE key = ?").get(keyOf(provider, playlistId))),
-  );
+export function isKnownPlaylist(provider: string, playlistId: string) {
+  const find = "SELECT 1 FROM snapshots WHERE key = ?";
+  return query((saved) => saved.prepare(find).get(keyOf(provider, playlistId))) !== undefined;
 }
 
 /** How many times Sonora's saved copy of the playlist has exactly this song. */
-export async function countCopies(provider: string | null, playlistId: string, songId: string) {
-  if (provider === null) return 0;
-  return ((await savedSongs(provider, playlistId)) ?? []).filter((saved) => saved.id === songId).length;
+export function countCopies(provider: string | null, playlistId: string, songId: string) {
+  const copy = provider === null ? undefined : savedCopy(provider, playlistId);
+  return copy ? songsIn(copy).filter((saved) => saved.id === songId).length : 0;
 }
 
 /** Looks for the song in Sonora's saved copy of the playlist. A new playlist isn't saved yet. */
-export async function findInPlaylist(
-  provider: string | null,
-  playlistId: string,
-  song: Track & { id: string },
-): Promise<"found" | "missing" | "unsaved"> {
-  const songs = provider === null ? [] : await savedSongs(provider, playlistId);
-  if (!songs) return "unsaved";
-  return songs.some((saved) => isSameSong(saved, song)) ? "found" : "missing";
+export function findInPlaylist(provider: string | null, playlistId: string, song: Track & { id: string }) {
+  if (provider === null) return "missing";
+  const copy = savedCopy(provider, playlistId);
+  if (!copy) return "unsaved";
+  return hasSong(copy, song) ? "found" : "missing";
 }

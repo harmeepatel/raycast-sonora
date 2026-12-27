@@ -1,7 +1,6 @@
-import { open, stat } from "node:fs/promises";
+import { closeSync, fstatSync, openSync, readSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { setTimeout as sleep } from "node:timers/promises";
 
 /** Sonora's log, the only place that tells how a playlist change ended. */
 const LOG = join(homedir(), "Library/Caches/sonora/sonora.log");
@@ -9,24 +8,23 @@ const LOG = join(homedir(), "Library/Caches/sonora/sonora.log");
 const WAIT = 8_000;
 const CHECK_EVERY = 200;
 
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
 /** Where the log ends now, or nothing if there is no log. */
 export function logEnd() {
-  return stat(LOG).then(
-    ({ size }) => size,
-    () => undefined,
-  );
+  return statSync(LOG, { throwIfNoEntry: false })?.size;
 }
 
-async function readFrom(start: number) {
-  const log = await open(LOG);
+function readFrom(start: number) {
+  const log = openSync(LOG, "r");
   try {
-    const { size } = await log.stat();
+    const { size } = fstatSync(log);
     // Shorter than before means Sonora started a new log.
     const from = size < start ? 0 : start;
-    const { buffer, bytesRead } = await log.read(Buffer.alloc(size - from), 0, size - from, from);
-    return buffer.toString("utf8", 0, bytesRead);
+    const buffer = Buffer.alloc(size - from);
+    return buffer.toString("utf8", 0, readSync(log, buffer, 0, buffer.length, from));
   } finally {
-    await log.close();
+    closeSync(log);
   }
 }
 
@@ -35,7 +33,7 @@ export async function isAddRefused(playlistId: string, start: number) {
   const accepted = `POST /me/library/playlists/${playlistId}/tracks answered 2`;
   try {
     for (let waited = 0; waited < WAIT; waited += CHECK_EVERY) {
-      const log = await readFrom(start);
+      const log = readFrom(start);
       if (log.includes("library: cannot add track to playlist")) return true;
       // Only Apple Music logs this. For the others, no refusal in time counts as accepted.
       if (log.includes(accepted)) return false;

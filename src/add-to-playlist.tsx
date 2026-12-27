@@ -1,12 +1,19 @@
 import { Action, ActionPanel, Icon, List, showToast, Toast } from "@raycast/api";
 import { useState } from "react";
 import { getDefaultId, setDefaultId } from "./default-playlist";
-import { addToPlaylist, canHold, currentSong, editablePlaylists, Playlist, songName } from "./sonora";
+import { addToPlaylist, canHold, Current, currentSong, editablePlaylists, Playlist, songName } from "./sonora";
 import { useLoad } from "./use-load";
 
-async function load() {
-  const [song, playlists, defaultId] = await Promise.all([currentSong(), editablePlaylists(), getDefaultId()]);
-  return { song, playlists: playlists.filter((playlist) => canHold(playlist, song)), defaultId };
+type Data = { song: Current; playlists: Playlist[]; defaultId?: string };
+
+async function load(show: (data: Data) => void) {
+  const [song, defaultId] = await Promise.all([currentSong(), getDefaultId()]);
+  const dataWith = (playlists: Playlist[]): Data => ({
+    song,
+    playlists: playlists.filter((playlist) => canHold(playlist, song)),
+    defaultId,
+  });
+  return dataWith(await editablePlaylists((own) => show(dataWith(own))));
 }
 
 export default function AddToPlaylist() {

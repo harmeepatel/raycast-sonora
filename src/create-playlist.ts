@@ -15,12 +15,12 @@ export default ({ arguments: { name } }: LaunchProps<{ arguments: { name: string
 
     // Most likely a second press: a new playlist takes a moment to join the list checked above.
     const creating = `create ${title.toLowerCase()}`;
-    if (!(await claim(creating))) throw new Error(`${title} was just created`);
+    if (!claim(creating)) throw new Error(`${title} was just created`);
 
     try {
       await createPlaylist(title, id);
     } catch (error) {
-      await release(creating);
+      release(creating);
       throw error;
     }
     return `Creating ${title} with ${songName(song)}`;

@@ -75,6 +75,9 @@ export type Hit = {
   link: string;
 };
 
+/** How many playlists to look up before letting the view do something else. */
+const AT_ONCE = 10;
+
 /** Exit code of the `sonora` command when the app isn't open. */
 const NOT_RUNNING = 3;
 
@@ -137,23 +140,35 @@ export function listPlaylists() {
 }
 
 /**
- * The playlists whose songs you can change, your own first. Sonora takes changes to the rest too, but reports success
- * before the service refuses them.
+ * The playlists whose songs you can change: your own, then those others let you add to. Sonora takes changes to the rest
+ * too, but reports success before the service refuses them. Finding which ones are shared takes a while in a large
+ * library, so `showOwn` gets your own first.
  */
-export async function editablePlaylists() {
+export async function editablePlaylists(showOwn: (own: Playlist[]) => void) {
   const [playlists, service] = await Promise.all([listPlaylists(), ask<string | null>("provider")]);
-  const others = playlists.filter(({ owned }) => !owned).map(({ id }) => id);
-  const collaborative = service ? await collaborativePlaylists(service, others) : new Set();
-  return playlists
-    .filter(({ id, owned }) => owned || collaborative.has(id))
-    .toSorted((a, b) => Number(b.owned) - Number(a.owned));
+  const editable = playlists.filter(({ owned }) => owned);
+  const others = playlists.filter(({ owned }) => !owned);
+  if (!service || !others.length) return editable;
+
+  showOwn([...editable]);
+  for (let next = 0; next < others.length; next += AT_ONCE) {
+    // Lets the list appear, and react to keys, in between.
+    await new Promise(setImmediate);
+    const some = others.slice(next, next + AT_ONCE);
+    const shared = collaborativePlaylists(
+      service,
+      some.map(({ id }) => id),
+    );
+    editable.push(...some.filter(({ id }) => shared.has(id)));
+  }
+  return editable;
 }
 
-/** The same for one playlist, without looking at the rest. */
+/** Whether you can change the playlist's songs. */
 export async function isEditable(playlist: Playlist) {
   if (playlist.owned) return true;
   const service = await ask<string | null>("provider");
-  return service !== null && (await collaborativePlaylists(service, [playlist.id])).size > 0;
+  return service !== null && collaborativePlaylists(service, [playlist.id]).size > 0;
 }
 
 /** 192 as "3:12", 3723 as "1:02:03". */
@@ -213,15 +228,15 @@ async function sendToPlaylist(playlist: Playlist, song: Current) {
   // Sonora would add a second copy. Its saved playlists don't show songs sent in the last few seconds, so those are
   // remembered here.
   const adding = addTo(playlist, id);
-  const place = await findInPlaylist(song.provider, playlist.id, { ...song.track, id });
+  const place = findInPlaylist(song.provider, playlist.id, { ...song.track, id });
   if (place === "found") return "present";
-  const isUnsure = place === "unsaved" && !isLocal(playlist) && !(await isRemembered(adding));
-  if (isUnsure && !(await isConfirmed(`confirm ${adding}`))) return "unsure";
-  if (!(await claim(adding))) return "present";
+  const isUnsure = place === "unsaved" && !isLocal(playlist) && !isRemembered(adding);
+  if (isUnsure && !isConfirmed(`confirm ${adding}`)) return "unsure";
+  if (!claim(adding)) return "present";
   try {
     await send("playlist", "add", playlist.id, id);
   } catch (error) {
-    await release(adding);
+    release(adding);
     throw error;
   }
   return "sent";
@@ -229,7 +244,7 @@ async function sendToPlaylist(playlist: Playlist, song: Current) {
 
 /** Adds the song and says so at once, then warns if the service turns it down: Sonora doesn't wait for its answer. */
 export async function addToPlaylist(playlist: Playlist, song: Current) {
-  const start = await logEnd();
+  const start = logEnd();
   let isSent = false;
   await perform(async () => {
     const result = await sendToPlaylist(playlist, song);
@@ -240,7 +255,7 @@ export async function addToPlaylist(playlist: Playlist, song: Current) {
   });
   if (!isSent || start === undefined || !(await isAddRefused(playlist.id, start))) return;
   // So it can be tried again right away.
-  await release(addTo(playlist, playlistSongId(song)));
+  release(addTo(playlist, playlistSongId(song)));
   await showHUD(`⚠️ ${songName(song)} wasn't added to ${playlist.name}`);
 }
 
@@ -249,7 +264,7 @@ export async function removeFromPlaylist(playlist: Playlist, song: Current) {
   if (!song.track.id) throw new SonoraError("This song can't be removed from a playlist", "refused");
   try {
     await send("playlist", "remove", playlist.id, song.track.id);
-    await release(addTo(playlist, song.track.id));
+    release(addTo(playlist, song.track.id));
   } catch (error) {
     if (error instanceof SonoraError && error.message.startsWith("Nothing found")) {
       throw new SonoraError(`This song isn't in ${playlist.name}`, "refused");

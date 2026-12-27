@@ -1,11 +1,13 @@
 import { Action, ActionPanel, Icon, List } from "@raycast/api";
 import { getDefaultId, setDefaultId } from "./default-playlist";
-import { editablePlaylists, perform } from "./sonora";
+import { editablePlaylists, perform, Playlist } from "./sonora";
 import { useLoad } from "./use-load";
 
-async function load() {
-  const [playlists, defaultId] = await Promise.all([editablePlaylists(), getDefaultId()]);
-  return { playlists, defaultId };
+type Data = { playlists: Playlist[]; defaultId?: string };
+
+async function load(show: (data: Data) => void): Promise<Data> {
+  const defaultId = await getDefaultId();
+  return { playlists: await editablePlaylists((playlists) => show({ playlists, defaultId })), defaultId };
 }
 
 export default function SetDefaultPlaylist() {
