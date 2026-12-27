@@ -1,0 +1,39 @@
+import { environment } from "@raycast/api";
+import { createHash } from "node:crypto";
+import { mkdir, readdir, rm, stat, writeFile } from "node:fs/promises";
+import { join } from "node:path";
+
+/** How long, in milliseconds, an action is remembered. Sonora takes up to 7 seconds to show a change. */
+const REMEMBER_FOR = 30_000;
+
+const folder = () => join(environment.supportPath, "recent");
+const fileFor = (action: string) => join(folder(), createHash("sha256").update(action).digest("hex"));
+
+async function forgetOld() {
+  for (const file of await readdir(folder())) {
+    const path = join(folder(), file);
+    const { mtimeMs } = await stat(path);
+    if (Date.now() - mtimeMs >= REMEMBER_FOR) await rm(path, { force: true });
+  }
+}
+
+/**
+ * Remembers an action for a while. False when it was already remembered, so pressing a hotkey twice doesn't do it twice.
+ * Only one of two runs at the same time can create the file.
+ */
+export async function claim(action: string) {
+  try {
+    await mkdir(folder(), { recursive: true });
+    // Another run may forget the same file first.
+    await forgetOld().catch(() => {});
+    await writeFile(fileFor(action), "", { flag: "wx" });
+    return true;
+  } catch (error) {
+    // Without a place to remember it, the action still goes ahead.
+    return (error as NodeJS.ErrnoException).code !== "EEXIST";
+  }
+}
+
+export async function release(action: string) {
+  await rm(fileFor(action), { force: true }).catch(() => {});
+}
