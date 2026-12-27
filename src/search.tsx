@@ -1,6 +1,6 @@
 import { Action, ActionPanel, Icon, LaunchProps, List, showToast, Toast } from "@raycast/api";
 import { useEffect, useState } from "react";
-import { clock, Hit, openInSonora, perform, performPlayback, search, send, showError } from "./sonora";
+import { clock, Hit, openInSonora, perform, performPlayback, refreshSongs, search, send, showError } from "./sonora";
 
 const ICON = { song: Icon.Music, album: Icon.Cd, artist: Icon.Person, playlist: Icon.List };
 const LABEL = { song: "Song", album: "Album", artist: "Artist", playlist: "Playlist" };
@@ -87,6 +87,7 @@ async function queue(command: "play-next" | "add", hit: Hit, done: string) {
     await send(command, hit.link);
     toast.style = Toast.Style.Success;
     toast.title = done;
+    await refreshSongs(["next-track"]);
   } catch (error) {
     await showError(error);
   }

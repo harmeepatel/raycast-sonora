@@ -1,13 +1,13 @@
-import { environment, launchCommand, LaunchType, updateCommandMetadata } from "@raycast/api";
+import { environment, launchCommand, LaunchType } from "@raycast/api";
 import { getDefaultId } from "./default-playlist";
-import { addToPlaylist, currentSong, listPlaylists, perform, showError, songName } from "./sonora";
+import { addToPlaylist, currentSong, listPlaylists, perform, showBesideName, showError, songName } from "./sonora";
 
 export default async function AddToDefaultPlaylist() {
   const id = await getDefaultId();
   if (environment.launchType === LaunchType.Background) {
     // Only shows the playlist's name next to the command.
     const playlists = id ? await listPlaylists().catch(() => []) : [];
-    await updateCommandMetadata({ subtitle: playlists.find((each) => each.id === id)?.name ?? null });
+    await showBesideName(playlists.find((each) => each.id === id)?.name);
     return;
   }
   if (!id) return pickOne();
@@ -20,7 +20,7 @@ export default async function AddToDefaultPlaylist() {
       await addToPlaylist(playlist, song);
       return `Sent ${songName(song)} to ${playlist.name}`;
     });
-    await updateCommandMetadata({ subtitle: playlist.name });
+    await showBesideName(playlist.name);
   } catch (error) {
     await showError(error);
   }

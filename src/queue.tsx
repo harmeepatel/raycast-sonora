@@ -7,8 +7,10 @@ import {
   performPlayback,
   Queue,
   QueueEntry,
-  refreshNowPlaying,
+  refreshSongs,
   send,
+  SONG_COMMANDS,
+  SongCommand,
   showError,
   Track,
 } from "./sonora";
@@ -27,7 +29,12 @@ export default function QueueView() {
   const upcoming = queue?.upcoming ?? [];
 
   /** Changes the queue and leaves the window open. */
-  async function edit(change: () => Promise<void>, done?: string) {
+  async function edit(
+    change: () => Promise<void>,
+    done?: string,
+    // Any change can bring another song up next.
+    shownBy: readonly SongCommand[] = ["next-track"],
+  ) {
     try {
       await change();
       if (done) await showToast({ style: Toast.Style.Success, title: done });
@@ -35,12 +42,11 @@ export default function QueueView() {
       const gone = error instanceof Error && error.message.startsWith("No upcoming queue row");
       await showError(gone ? new Error("That song is no longer in the queue") : error);
     }
-    await reload();
+    await Promise.all([reload(), refreshSongs(shownBy)]);
   }
 
-  async function control(command: "play" | "pause" | "next") {
-    await edit(() => send(command));
-    await refreshNowPlaying();
+  function control(command: "play" | "pause" | "next") {
+    return edit(() => send(command), undefined, command === "next" ? SONG_COMMANDS : ["now-playing"]);
   }
 
   async function clear() {

@@ -61,7 +61,8 @@
       "mode": "no-view",
       "keywords": [
         "skip"
-      ]
+      ],
+      "interval": "15s"
     },
     {
       "name": "previous-track",
@@ -70,7 +71,8 @@
       "mode": "no-view",
       "keywords": [
         "back"
-      ]
+      ],
+      "interval": "15s"
     },
     {
       "name": "toggle-like",

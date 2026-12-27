@@ -6,4 +6,4 @@ export default () =>
     const playing = current?.state === "playing" || current?.state === "loading";
     await send(playing ? "pause" : "play");
     return playing ? "Paused" : "Playing";
-  });
+  }, ["now-playing"]);

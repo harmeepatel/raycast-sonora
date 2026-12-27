@@ -1,10 +1,10 @@
-import { environment, launchCommand, LaunchProps, LaunchType, updateCommandMetadata } from "@raycast/api";
-import { ask, perform, send } from "./sonora";
+import { environment, launchCommand, LaunchProps, LaunchType } from "@raycast/api";
+import { ask, perform, send, showBesideName } from "./sonora";
 
 /** Shows the level next to the command's name in Raycast. */
 async function showLevel() {
   const level = `${await ask<number>("volume")}%`;
-  await updateCommandMetadata({ subtitle: level });
+  await showBesideName(level);
   return level;
 }
 
@@ -18,7 +18,7 @@ function parse(text: string) {
 export default async function Volume({ arguments: { level } }: LaunchProps<{ arguments: { level?: string } }>) {
   if (environment.launchType === LaunchType.Background) {
     // Sonora may be closed, which isn't worth a message here.
-    await showLevel().catch(() => updateCommandMetadata({ subtitle: null }));
+    await showLevel().catch(() => showBesideName());
     return;
   }
   await perform(async () => {

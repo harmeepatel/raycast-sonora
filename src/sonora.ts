@@ -8,6 +8,7 @@ import {
   showHUD,
   showToast,
   Toast,
+  updateCommandMetadata,
 } from "@raycast/api";
 
 export type Track = {
@@ -49,6 +50,8 @@ export type QueueEntry = {
 };
 
 export type Queue = {
+  /** In play order, so the last one played is at the end. */
+  previous: QueueEntry[];
   current: QueueEntry | null;
   /** In play order, at most 100. */
   upcoming: QueueEntry[];
@@ -142,7 +145,7 @@ export function openInSonora(link: string) {
   return open(`sonora://open?url=${encodeURIComponent(link)}`);
 }
 
-export function songName({ track }: Current) {
+export function songName({ track }: { track: Track }) {
   return track.artists.length ? `${track.title} – ${track.artists.join(", ")}` : track.title;
 }
 
@@ -178,15 +181,27 @@ export async function showError(error: unknown) {
   });
 }
 
-/** Updates the song shown next to the Now Playing command. It fails if that command is disabled. */
-export function refreshNowPlaying() {
-  return launchCommand({ name: "now-playing", type: LaunchType.Background }).catch(() => {});
+/**
+ * Shows text next to the running command's name in Raycast, or only the extension's name without any. Raycast replaces
+ * that name with the text, so it's put back in front.
+ */
+export function showBesideName(text?: string) {
+  return updateCommandMetadata({ subtitle: text ? `Sonora · ${text}` : null });
+}
+
+/** The commands that show a song next to their name. */
+export const SONG_COMMANDS = ["now-playing", "next-track", "previous-track"] as const;
+export type SongCommand = (typeof SONG_COMMANDS)[number];
+
+/** Updates the songs shown next to these commands. It fails for one that is disabled. */
+export async function refreshSongs(names: readonly SongCommand[] = SONG_COMMANDS) {
+  await Promise.all(names.map((name) => launchCommand({ name, type: LaunchType.Background }).catch(() => {})));
 }
 
 /** Like `perform`, for actions that change what's playing. */
-export async function performPlayback(action: () => Promise<string>) {
+export async function performPlayback(action: () => Promise<string>, shownBy?: readonly SongCommand[]) {
   await perform(action);
-  await refreshNowPlaying();
+  await refreshSongs(shownBy);
 }
 
 /** Runs a windowless command and shows the message it returns. */

@@ -33,7 +33,7 @@ To choose your default playlist, run **Set Default Playlist** and pick one. Its 
 
 To change the volume, type a level after **Volume**, such as `40`, or a step like `+5` or `-5`. The current level shows next to the command's name. Run it once to turn that on.
 
-**Toggle Mute** and **Toggle Shuffle** show whether they're on in the same way, and **Now Playing** shows the current song. Run each once to turn that on. Changes made in Sonora can take up to 30 seconds to show, and a new song up to 15.
+**Toggle Mute** and **Toggle Shuffle** show whether they're on in the same way, and **Now Playing**, **Next Song** and **Previous Song** show their song. Run each once to turn that on. Changes made in Sonora can take up to 30 seconds to show, and a new song up to 15.
 
 ## Good to know
 
