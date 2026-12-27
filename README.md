@@ -37,7 +37,7 @@ To change the volume, type a level after **Volume**, such as `40`, or a step lik
 
 ## Good to know
 
-- Sonora has to be running. Commands go through the command line built into the app.
+- Sonora has to be running. Commands go straight to the app, or through the command line built into it.
 - Playing or opening a playlist from the list works with Apple Music, Spotify, Tidal, Deezer, YouTube Music and SoundCloud, but not with playlists of your own files.
 - Playlists you can't change, such as ones you follow, aren't offered for adding songs.
 - A song that's already in a playlist isn't added again. The same song from another album counts too, if its title, artists and length match. This relies on the copy of your playlists Sonora saves on your Mac, so for a playlist it hasn't saved yet, such as a new one, you're asked to run the command again to add the song. Opening the playlist once in Sonora saves it.

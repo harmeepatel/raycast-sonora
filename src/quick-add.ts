@@ -5,7 +5,7 @@ import {
   addToPlaylist,
   ask,
   currentSong,
-  editablePlaylists,
+  isEditable,
   isLocal,
   listPlaylists,
   Playlist,
@@ -28,14 +28,14 @@ export default async function AddToDefaultPlaylist() {
   try {
     const id = await getDefaultId();
     if (!id) return await pickOne();
-    const [song, playlists, editable] = await Promise.all([currentSong(), listPlaylists(), editablePlaylists()]);
+    const [song, playlists] = await Promise.all([currentSong(), listPlaylists()]);
     const playlist = playlists.find((each) => each.id === id);
     if (!playlist) {
       if (await isLoading(id, playlists)) throw new Error("Sonora is still loading your playlists. Try again shortly");
       // Gone, or it belongs to another service than the current one.
       return await pickOne();
     }
-    if (!editable.some((each) => each.id === id)) throw new Error(`You can't add songs to ${playlist.name}`);
+    if (!(await isEditable(playlist))) throw new Error(`You can't add songs to ${playlist.name}`);
     await addToPlaylist(playlist, song);
     await showBesideName(playlist.name);
   } catch (error) {

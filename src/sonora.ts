@@ -10,7 +10,8 @@ import {
   Toast,
   updateCommandMetadata,
 } from "@raycast/api";
-import { collaborativePlaylists, isInPlaylist, isUnsavedPlaylist } from "./playlist-songs";
+import { askDirectly, sendDirectly } from "./direct";
+import { collaborativePlaylists, findInPlaylist } from "./playlist-songs";
 import { claim, isConfirmed, isRemembered, release } from "./recent";
 import { isAddRefused, logEnd } from "./refusal";
 
@@ -106,12 +107,13 @@ function run(args: string[], options: { signal?: AbortSignal; timeout?: number }
 
 /** For commands that only answer with success or failure. */
 export async function send(...args: string[]): Promise<void> {
-  await run(args);
+  if (!(await sendDirectly(args))) await run(args);
 }
 
 /** For commands that answer with a value. */
 export async function ask<T>(...args: string[]): Promise<T> {
-  return JSON.parse(await run(["--json", ...args])) as T;
+  const answer = await askDirectly(args);
+  return (answer ? answer.value : JSON.parse(await run(["--json", ...args]))) as T;
 }
 
 export async function currentSong(): Promise<Current> {
@@ -139,10 +141,19 @@ export function listPlaylists() {
  * before the service refuses them.
  */
 export async function editablePlaylists() {
-  const [playlists, collaborative] = await Promise.all([listPlaylists(), collaborativePlaylists()]);
+  const [playlists, service] = await Promise.all([listPlaylists(), ask<string | null>("provider")]);
+  const others = playlists.filter(({ owned }) => !owned).map(({ id }) => id);
+  const collaborative = service ? await collaborativePlaylists(service, others) : new Set();
   return playlists
     .filter(({ id, owned }) => owned || collaborative.has(id))
     .toSorted((a, b) => Number(b.owned) - Number(a.owned));
+}
+
+/** The same for one playlist, without looking at the rest. */
+export async function isEditable(playlist: Playlist) {
+  if (playlist.owned) return true;
+  const service = await ask<string | null>("provider");
+  return service !== null && (await collaborativePlaylists(service, [playlist.id])).size > 0;
 }
 
 /** 192 as "3:12", 3723 as "1:02:03". */
@@ -194,23 +205,16 @@ async function sendToPlaylist(playlist: Playlist, song: Current) {
   // Sonora would add a second copy. Its saved playlists don't show songs sent in the last few seconds, so those are
   // remembered here.
   const adding = addTo(playlist, id);
-  if (
-    song.provider !== null &&
-    !isLocal(playlist) &&
-    !(await isRemembered(adding)) &&
-    (await isUnsavedPlaylist(song.provider, playlist.id)) &&
-    !(await isConfirmed(`confirm ${adding}`))
-  ) {
-    return "unsure";
-  }
+  const place = await findInPlaylist(song.provider, playlist.id, { ...song.track, id });
+  if (place === "found") return "present";
+  const isUnsure = place === "unsaved" && !isLocal(playlist) && !(await isRemembered(adding));
+  if (isUnsure && !(await isConfirmed(`confirm ${adding}`))) return "unsure";
   if (!(await claim(adding))) return "present";
-  let isSent = false;
   try {
-    if (await isInPlaylist(song.provider, playlist.id, { ...song.track, id })) return "present";
     await send("playlist", "add", playlist.id, id);
-    isSent = true;
-  } finally {
-    if (!isSent) await release(adding);
+  } catch (error) {
+    await release(adding);
+    throw error;
   }
   return "sent";
 }

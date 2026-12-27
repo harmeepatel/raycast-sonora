@@ -1,5 +1,4 @@
 import { environment } from "@raycast/api";
-import { createHash } from "node:crypto";
 import { mkdir, readdir, rm, stat, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
@@ -7,7 +6,15 @@ import { join } from "node:path";
 const REMEMBER_FOR = 30_000;
 
 const folder = () => join(environment.supportPath, "recent");
-const fileFor = (action: string) => join(folder(), createHash("sha256").update(action).digest("hex"));
+
+/** The file that stands for an action. */
+async function fileFor(action: string) {
+  const name = Buffer.from(action).toString("hex");
+  if (name.length <= 200) return join(folder(), name);
+  // Too long for a file name. Loading this takes longer than the rest, so it's only done when needed.
+  const { createHash } = await import("node:crypto");
+  return join(folder(), createHash("sha256").update(action).digest("hex"));
+}
 
 async function forgetOld() {
   for (const file of await readdir(folder())) {
@@ -26,7 +33,7 @@ export async function claim(action: string) {
     await mkdir(folder(), { recursive: true });
     // Another run may forget the same file first.
     await forgetOld().catch(() => {});
-    await writeFile(fileFor(action), "", { flag: "wx" });
+    await writeFile(await fileFor(action), "", { flag: "wx" });
     return true;
   } catch (error) {
     // Without a place to remember it, the action still goes ahead.
@@ -36,7 +43,7 @@ export async function claim(action: string) {
 
 /** How long ago, in milliseconds, an action was remembered, if it was. */
 async function ageOf(action: string) {
-  return stat(fileFor(action)).then(
+  return stat(await fileFor(action)).then(
     ({ mtimeMs }) => Date.now() - mtimeMs,
     () => undefined,
   );
@@ -58,5 +65,5 @@ export async function isConfirmed(action: string) {
 }
 
 export async function release(action: string) {
-  await rm(fileFor(action), { force: true }).catch(() => {});
+  await rm(await fileFor(action), { force: true }).catch(() => {});
 }
