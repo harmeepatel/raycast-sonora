@@ -1,8 +1,3 @@
-import { ask, perform, send } from "./sonora";
+import { toggle } from "./toggle";
 
-export default () =>
-  perform(async () => {
-    const liked = await ask<boolean>("like");
-    await send("like", liked ? "off" : "on");
-    return liked ? "Unliked" : "Liked";
-  });
+export default () => toggle("like", { on: "Liked", off: "Unliked" }, { on: "Liked", off: "Not Liked" });

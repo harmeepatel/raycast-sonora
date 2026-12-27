@@ -82,7 +82,8 @@
       "keywords": [
         "favorite",
         "love"
-      ]
+      ],
+      "interval": "15s"
     },
     {
       "name": "copy-link",

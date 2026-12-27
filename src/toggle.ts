@@ -1,15 +1,17 @@
 import { environment, LaunchType } from "@raycast/api";
 import { ask, perform, send, showBesideName } from "./sonora";
 
-/** Shows the state next to the command's name. */
-function showState(on: boolean) {
-  return showBesideName(on ? "On" : "Off");
-}
+type Labels = { on: string; off: string };
 
-/** Switches a Sonora setting, or in the background only shows its state. */
-export async function toggle(setting: "mute" | "shuffle", messages: { on: string; off: string }) {
+/** Switches a Sonora setting, or in the background only shows its state next to the command's name. */
+export async function toggle(
+  setting: "mute" | "shuffle" | "like",
+  messages: Labels,
+  states: Labels = { on: "On", off: "Off" },
+) {
+  const showState = (on: boolean) => showBesideName(on ? states.on : states.off);
   if (environment.launchType === LaunchType.Background) {
-    // Sonora may be closed, which isn't worth a message here.
+    // Sonora may be closed, or the song can't be liked, which isn't worth a message here.
     await ask<boolean>(setting).then(showState, () => showBesideName());
     return;
   }

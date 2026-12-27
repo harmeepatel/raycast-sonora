@@ -23,6 +23,6 @@ export async function skip(direction: "next" | "previous") {
     await send("seek", "0:00");
     await send("prev");
     return "Previous song";
-  }, ["now-playing", direction === "next" ? "previous-track" : "next-track"]);
+  }, ["now-playing", direction === "next" ? "previous-track" : "next-track", "toggle-like"]);
   await show();
 }

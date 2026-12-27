@@ -189,11 +189,11 @@ export function showBesideName(text?: string) {
   return updateCommandMetadata({ subtitle: text ? `${text} · Sonora` : null });
 }
 
-/** The commands that show a song next to their name. */
-export const SONG_COMMANDS = ["now-playing", "next-track", "previous-track"] as const;
+/** The commands that show a song, or something about it, next to their name. */
+export const SONG_COMMANDS = ["now-playing", "next-track", "previous-track", "toggle-like"] as const;
 export type SongCommand = (typeof SONG_COMMANDS)[number];
 
-/** Updates the songs shown next to these commands. It fails for one that is disabled. */
+/** Updates what these commands show next to their name. It fails for one that is disabled. */
 export async function refreshSongs(names: readonly SongCommand[] = SONG_COMMANDS) {
   await Promise.all(names.map((name) => launchCommand({ name, type: LaunchType.Background }).catch(() => {})));
 }
