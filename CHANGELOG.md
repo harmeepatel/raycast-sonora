@@ -8,5 +8,5 @@
 - Control playback, volume, shuffle and repeat
 - Like or unlike the current song
 - Play or open a playlist
-- Add the current song to a playlist, or straight to your default one
+- Add the current song to a playlist, or straight to one of four you set, each with its own command
 - Remove the current song from the playlist it's playing from

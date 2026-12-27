@@ -7,7 +7,7 @@ Control the [Sonora](https://sonorahq.org) music player from Raycast.
 - **Queue:** see what's playing and what's next with album art, then play, reorder or remove songs, or clear the queue
 - **Playback:** Play / Pause, Next Song, Previous Song, Toggle Shuffle, Cycle Repeat, Toggle Mute, Volume
 - **Likes:** Like / Unlike Song
-- **Playlists:** Open Playlist, Add Current Song to Playlist, Add Current Song to Default Playlist, Set Default Playlist, Remove Current Song from Playlist
+- **Playlists:** Open Playlist, Add Current Song to Playlist, Add Current Song to Default Playlist, Add Current Song to Playlist 2, 3 and 4, Set Default Playlist, Remove Current Song from Playlist
 
 ## Install
 
@@ -28,7 +28,7 @@ To update, download the latest code and run the same command again.
 
 Assign hotkeys to the commands you use most in Raycast Settings → Extensions → Sonora.
 
-To choose your default playlist, run **Set Default Playlist** and pick one.
+To choose your default playlist, run **Set Default Playlist** and pick one. The same list's actions also set **Playlist 2**, **3** and **4**, so your top playlists can each have a hotkey. Each command shows the name of its playlist.
 
 To change the volume, type a level after **Volume**, such as `40`, or a step like `+5` or `-5`. The current level shows next to the command's name. Run it once to turn that on.
 

@@ -134,9 +134,27 @@
       "mode": "no-view"
     },
     {
+      "name": "add-to-playlist-2",
+      "title": "Add Current Song to Playlist 2",
+      "description": "Add the current song to the playlist you set as Playlist 2",
+      "mode": "no-view"
+    },
+    {
+      "name": "add-to-playlist-3",
+      "title": "Add Current Song to Playlist 3",
+      "description": "Add the current song to the playlist you set as Playlist 3",
+      "mode": "no-view"
+    },
+    {
+      "name": "add-to-playlist-4",
+      "title": "Add Current Song to Playlist 4",
+      "description": "Add the current song to the playlist you set as Playlist 4",
+      "mode": "no-view"
+    },
+    {
       "name": "set-default-playlist",
       "title": "Set Default Playlist",
-      "description": "Choose the playlist that Add Current Song to Default Playlist uses",
+      "description": "Choose your default playlist, and up to three more with commands of their own",
       "mode": "view"
     },
     {
