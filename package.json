@@ -69,16 +69,19 @@
       "mode": "no-view"
     },
     {
-      "name": "volume-up",
-      "title": "Volume Up",
-      "description": "Raise Sonora's volume by 10",
-      "mode": "no-view"
-    },
-    {
-      "name": "volume-down",
-      "title": "Volume Down",
-      "description": "Lower Sonora's volume by 10",
-      "mode": "no-view"
+      "name": "volume",
+      "title": "Volume",
+      "description": "Set Sonora's volume, with the current level shown next to the command",
+      "mode": "no-view",
+      "interval": "30s",
+      "arguments": [
+        {
+          "name": "level",
+          "type": "text",
+          "placeholder": "0–100, +5, -5",
+          "required": false
+        }
+      ]
     },
     {
       "name": "open-playlist",
