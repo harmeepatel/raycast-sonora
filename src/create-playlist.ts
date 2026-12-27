@@ -1,6 +1,6 @@
 import { LaunchProps } from "@raycast/api";
 import { claim, release } from "./recent";
-import { currentSong, isFile, listPlaylists, perform, playlistSongId, send, songName } from "./sonora";
+import { createPlaylist, currentSong, listPlaylists, perform, playlistSongId, songName } from "./sonora";
 
 export default ({ arguments: { name } }: LaunchProps<{ arguments: { name: string } }>) =>
   perform(async () => {
@@ -17,10 +17,8 @@ export default ({ arguments: { name } }: LaunchProps<{ arguments: { name: string
     const creating = `create ${title.toLowerCase()}`;
     if (!(await claim(creating))) throw new Error(`${title} was just created`);
 
-    const local = isFile(id) ? ["--local"] : [];
-    // "--" keeps a name that starts with a dash from being read as an option.
     try {
-      await send("playlist", "create", ...local, `--tracks=${id}`, "--", title);
+      await createPlaylist(title, id);
     } catch (error) {
       await release(creating);
       throw error;

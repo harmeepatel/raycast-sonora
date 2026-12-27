@@ -21,8 +21,8 @@ const READS: Record<string, unknown> = {
   "playlist list": { playlists: "list" },
 };
 
-/** What makes a change, or nothing for the ones left to the command line. */
-function change([command, ...rest]: string[]): unknown {
+/** The request for a change, or nothing for the ones left to the command line. */
+export function change([command, ...rest]: string[]): unknown {
   const [first, second, third] = rest;
   switch (`${command} ${rest.length}`) {
     case "play 0":
@@ -103,6 +103,6 @@ export function askDirectly(args: string[]) {
 }
 
 /** Fails if Sonora may have made the change without saying so, since doing it again could make it twice. */
-export async function sendDirectly(args: string[]) {
-  return (await talk(change(args))) !== undefined;
+export async function sendDirectly(request: unknown) {
+  return (await talk(request)) !== undefined;
 }

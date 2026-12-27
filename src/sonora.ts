@@ -10,7 +10,7 @@ import {
   Toast,
   updateCommandMetadata,
 } from "@raycast/api";
-import { askDirectly, sendDirectly } from "./direct";
+import { askDirectly, change, sendDirectly } from "./direct";
 import { collaborativePlaylists, findInPlaylist } from "./playlist-songs";
 import { claim, isConfirmed, isRemembered, release } from "./recent";
 import { isAddRefused, logEnd } from "./refusal";
@@ -107,7 +107,7 @@ function run(args: string[], options: { signal?: AbortSignal; timeout?: number }
 
 /** For commands that only answer with success or failure. */
 export async function send(...args: string[]): Promise<void> {
-  if (!(await sendDirectly(args))) await run(args);
+  if (!(await sendDirectly(change(args)))) await run(args);
 }
 
 /** For commands that answer with a value. */
@@ -190,6 +190,14 @@ export const isLocal = (playlist: Playlist) => playlist.id.startsWith("local-pla
  */
 export function canHold(playlist: Playlist, song: Current) {
   return isLocal(playlist) === isFile(playlistSongId(song));
+}
+
+/** Creates a playlist with one song in it, kept with the song: on this Mac for your own files. */
+export async function createPlaylist(name: string, songId: string) {
+  const local = isFile(songId);
+  if (await sendDirectly({ playlists: { create: { name, tracks: [songId], local } } })) return;
+  // "--" keeps a name that starts with a dash from being read as an option.
+  await run(["playlist", "create", ...(local ? ["--local"] : []), `--tracks=${songId}`, "--", name]);
 }
 
 /** What adding a song is remembered as. */
