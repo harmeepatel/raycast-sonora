@@ -219,6 +219,7 @@
     "dev": "ray develop",
     "lint": "ray lint",
     "fix-lint": "ray lint --fix",
+    "test": "node --test scripts/test-duplicates.mjs",
     "benchmark": "node scripts/benchmark.mjs",
     "publish": "npx @raycast/api@latest publish"
   }

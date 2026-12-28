@@ -1,5 +1,5 @@
-import { closeSync, fstatSync, openSync, readSync, statSync } from "node:fs";
-import { LOG } from "./platform";
+import { closeSync, fstatSync, openSync, readFileSync, readSync, statSync } from "node:fs";
+import { LOG, OLD_LOG } from "./platform";
 
 /** Apple Music usually answers within a second. */
 const WAIT = 8_000;
@@ -25,19 +25,43 @@ function readFrom(start: number) {
   }
 }
 
-/** Whether the service turned down a song sent to a playlist. `start` is where the log ended before that. */
-export async function isAddRefused(playlistId: string, start: number) {
-  const accepted = `POST /me/library/playlists/${playlistId}/tracks answered 2`;
+/** What Apple Music's answer to an added song starts with, in the log. The other services don't log theirs. */
+const accepted = (playlistId: string) => `POST /me/library/playlists/${playlistId}/tracks answered 2`;
+
+/** What the service did with a song sent to a playlist. `start` is where the log ended before that. */
+export async function answerToAdd(playlistId: string, start: number) {
   try {
     for (let waited = 0; waited < WAIT; waited += CHECK_EVERY) {
       const log = readFrom(start);
-      if (log.includes("library: cannot add track to playlist")) return true;
-      // Only Apple Music logs this. For the others, no refusal in time counts as accepted.
-      if (log.includes(accepted)) return false;
+      if (log.includes("library: cannot add track to playlist")) return "refused";
+      if (log.includes(accepted(playlistId))) return "accepted";
       await sleep(CHECK_EVERY);
     }
   } catch {
     // Without a log there is nothing to go by.
   }
-  return false;
+  return "unknown";
+}
+
+/** When Apple Music accepted songs for the playlist after a time, by Sonora's log. In milliseconds, but whole seconds. */
+export function addTimes(playlistId: string, after: number) {
+  const read = (path: string) => {
+    try {
+      return readFileSync(path, "latin1");
+    } catch {
+      return "";
+    }
+  };
+  const timeOf = (log: string, at: number) => Date.parse(/^\[([^ \]]+)/.exec(log.slice(at, at + 40))?.[1] ?? "");
+  let log = read(LOG);
+  // Sonora starts a new log once it's large, and keeps the last one.
+  if (!(timeOf(log, 0) <= after)) log = read(OLD_LOG) + log;
+
+  const times: number[] = [];
+  const text = accepted(playlistId);
+  for (let at = log.indexOf(text); at >= 0; at = log.indexOf(text, at + 1)) {
+    times.push(timeOf(log, log.lastIndexOf("\n", at) + 1));
+  }
+  // A page that's open is read again within the same second, so that one counts as before.
+  return times.filter((time) => time > after);
 }

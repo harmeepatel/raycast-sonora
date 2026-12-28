@@ -17,6 +17,7 @@ export const CACHE = join(DATA, "cache.sqlite");
 
 /** Sonora's log, the only place that tells how a playlist change ended. */
 export const LOG = join(DATA, "sonora.log");
+export const OLD_LOG = join(DATA, "sonora.log.1");
 
 /** Where Sonora is, unless the settings say otherwise. Its Windows installer can put it in either of two places. */
 function usualApp() {

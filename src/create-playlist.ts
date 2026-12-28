@@ -1,4 +1,5 @@
 import { LaunchProps } from "@raycast/api";
+import { rememberCreated } from "./added";
 import { claim, release } from "./recent";
 import { createPlaylist, currentSong, listPlaylists, perform, playlistSongId, songName } from "./sonora";
 
@@ -19,6 +20,7 @@ export default ({ arguments: { name } }: LaunchProps<{ arguments: { name: string
 
     try {
       await createPlaylist(title, id);
+      rememberCreated(title, { ...song.track, id });
     } catch (error) {
       release(creating);
       throw error;

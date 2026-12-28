@@ -41,14 +41,15 @@ type SavedSong = {
   duration: { secs: number };
 };
 
-/** Sonora's saved copy of the playlist, as bytes. Empty when it can't be read, and nothing when there is none. */
+/** Sonora's saved copy of the playlist, as bytes. Null when there is none, and undefined when it can't be read. */
 function savedCopy(provider: string, playlistId: string) {
-  const copy = query((saved) => {
-    const find = saved.prepare("SELECT CAST(value AS BLOB) AS bytes FROM snapshots WHERE key = ?");
-    const bytes = find.get(keyOf(provider, playlistId))?.bytes as Uint8Array | undefined;
-    return { bytes: bytes && Buffer.from(bytes.buffer, bytes.byteOffset, bytes.length) };
+  return query((saved) => {
+    const find = saved.prepare("SELECT CAST(value AS BLOB) AS bytes, saved_at FROM snapshots WHERE key = ?");
+    const row = find.get(keyOf(provider, playlistId)) as { bytes: Uint8Array; saved_at: number } | undefined;
+    if (!row) return null;
+    const { bytes, saved_at: savedAt } = row;
+    return { bytes: Buffer.from(bytes.buffer, bytes.byteOffset, bytes.length), savedAt };
   });
-  return copy ? copy.bytes : Buffer.alloc(0);
 }
 
 function songsIn(copy: Buffer) {
@@ -76,6 +77,15 @@ function hasSong(copy: Buffer, song: Track & { id: string }) {
   return either.test(isPlain ? text : copy.toString()) && songsIn(copy).some((saved) => isSameSong(saved, song));
 }
 
+/** The same, for two songs that aren't from a saved copy. */
+export function isSameTrack(one: Pick<Track, "id" | "title" | "artists" | "duration">, other: Track) {
+  const { id, title, artists, duration } = one;
+  return isSameSong(
+    { id, name: title, artists: artists.join(", "), artist_refs: null, duration: { secs: duration } },
+    other,
+  );
+}
+
 /** Also true for the same recording from another album, which has an id of its own. */
 function isSameSong(saved: SavedSong, song: Track) {
   if (saved.id === song.id) return true;
@@ -98,7 +108,7 @@ export function isKnownPlaylist(provider: string, playlistId: string) {
 
 /** How many times Sonora's saved copy of the playlist has exactly this song. */
 export function countCopies(provider: string | null, playlistId: string, songId: string) {
-  const copy = provider === null ? undefined : savedCopy(provider, playlistId);
+  const copy = provider === null ? undefined : savedCopy(provider, playlistId)?.bytes;
   if (!copy) return 0;
   // With its id in there at most once, there's no need to build all the songs.
   const id = JSON.stringify(songId);
@@ -108,10 +118,15 @@ export function countCopies(provider: string | null, playlistId: string, songId:
   return songsIn(copy).filter((saved) => saved.id === songId).length;
 }
 
-/** Looks for the song in Sonora's saved copy of the playlist. A new playlist isn't saved yet. */
-export function findInPlaylist(provider: string | null, playlistId: string, song: Track & { id: string }) {
-  if (provider === null) return "missing";
-  const copy = savedCopy(provider, playlistId);
-  if (!copy) return "unsaved";
-  return hasSong(copy, song) ? "found" : "missing";
+/**
+ * Looks for the song in Sonora's saved copy of the playlist, which is as new as `savedAt`. There is none until Sonora
+ * reads the playlist for the first time.
+ */
+export function lookUp(provider: string | null, playlistId: string, song: Track & { id: string }) {
+  const copy = provider === null ? undefined : savedCopy(provider, playlistId);
+  if (copy === null) return { place: "unsaved" } as const;
+  // Another version of Sonora may save it in another way, which says nothing about the song.
+  if (!copy?.bytes.includes('"tracks":[')) return { place: "unreadable" } as const;
+  if (hasSong(copy.bytes, song)) return { place: "found" } as const;
+  return { place: "missing", savedAt: copy.savedAt } as const;
 }

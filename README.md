@@ -108,6 +108,8 @@ Add `-- 50 "My Playlist"` for 50 runs, using a playlist of yours for the add and
 
 </details>
 
+To check that a song is never added twice to a playlist, run `npm test`. It uses a made-up Sonora, so your playlists stay as they are.
+
 ---
 
 <div align="center">

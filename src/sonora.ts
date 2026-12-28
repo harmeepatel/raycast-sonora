@@ -11,11 +11,12 @@ import {
   Toast,
   updateCommandMetadata,
 } from "@raycast/api";
+import { claimAdd, doubtAdd, forgetAdd } from "./added";
 import { askDirectly, change, sendDirectly } from "./direct";
 import { appAt, commandLineOf } from "./platform";
-import { collaborativePlaylists, findInPlaylist } from "./playlist-songs";
-import { claim, isConfirmed, isRemembered, release } from "./recent";
-import { isAddRefused, logEnd } from "./refusal";
+import { collaborativePlaylists } from "./playlist-songs";
+import { claim, isConfirmed, release } from "./recent";
+import { answerToAdd, logEnd } from "./refusal";
 
 export type Track = {
   id: string | null;
@@ -86,7 +87,8 @@ const NOT_RUNNING = 3;
 class SonoraError extends Error {
   constructor(
     message: string,
-    readonly kind: "not-running" | "not-found" | "refused",
+    /** "unknown" when Sonora may have done it anyway. */
+    readonly kind: "not-running" | "not-found" | "refused" | "unknown",
   ) {
     super(message);
   }
@@ -105,7 +107,8 @@ function run(args: string[], options: { signal?: AbortSignal; timeout?: number }
       if (error.code === NOT_RUNNING) return reject(new SonoraError("Sonora isn't running", "not-running"));
       const reason = error.killed ? "Sonora took too long to answer" : stderr.trim().replace(/^sonora: /, "");
       const message = reason || "Sonora refused the command";
-      reject(new SonoraError(message[0].toUpperCase() + message.slice(1), "refused"));
+      const isUnanswered = error.killed || message.includes("did not answer");
+      reject(new SonoraError(message[0].toUpperCase() + message.slice(1), isUnanswered ? "unknown" : "refused"));
     });
   });
 }
@@ -230,22 +233,41 @@ async function sendToPlaylist(playlist: Playlist, song: Current) {
     const reason = isFile(id) ? "Your own files can't go in" : "Only your own files can go in";
     throw new SonoraError(`${reason} ${playlist.name}`, "refused");
   }
-  // Sonora would add a second copy. Its saved playlists don't show songs sent in the last few seconds, so those are
-  // remembered here.
-  const adding = addTo(playlist, id);
-  const place = findInPlaylist(song.provider, playlist.id, { ...song.track, id });
-  if (place === "found") return "present";
-  const isUnsure = place === "unsaved" && !isLocal(playlist) && !isRemembered(adding);
-  if (isUnsure && !isConfirmed(`confirm ${adding}`)) return "unsure";
-  if (!claim(adding)) return "present";
+  const place = placeFor(playlist, song, id);
+  if (place !== "missing") return place;
   try {
     await send("playlist", "add", playlist.id, id);
     release(removeOf(playlist, id));
   } catch (error) {
-    release(adding);
+    // Without an answer, the song may be in there.
+    if (error instanceof SonoraError && error.kind !== "unknown") forgetAdded(playlist, id);
+    else doubtAdd(playlist.id, id);
     throw error;
   }
   return "sent";
+}
+
+/** Whether the playlist has the song, which Sonora would add again. If it's "missing", it's remembered as added. */
+function placeFor(playlist: Playlist, song: Current, id: string) {
+  const adding = addTo(playlist, id);
+  // Sonora never adds a file twice to a playlist on this computer.
+  if (isLocal(playlist)) return claim(adding) ? "missing" : "present";
+
+  const track = { ...song.track, id };
+  try {
+    const place = claimAdd(song.provider, playlist, track);
+    if (place !== "unsure" || !isConfirmed(`confirm ${adding}`)) return place;
+    return claimAdd(song.provider, playlist, track, true);
+  } catch {
+    // Without anywhere to remember songs, there's no telling.
+    if (!isConfirmed(`confirm ${adding}`)) return "unsure";
+    return claim(adding) ? "missing" : "present";
+  }
+}
+
+function forgetAdded(playlist: Playlist, songId: string) {
+  release(addTo(playlist, songId));
+  if (!isLocal(playlist)) forgetAdd(playlist.id, songId);
 }
 
 /** Has Raycast go back to its main search as it closes, so a list isn't still there the next time it opens. */
@@ -256,9 +278,13 @@ export type Sent = { playlist: Playlist; song: Current; start: number };
 
 /** Warns if the service turns the song down: Sonora doesn't wait for its answer. */
 export async function warnIfRefused({ playlist, song, start }: Sent) {
-  if (!(await isAddRefused(playlist.id, start))) return;
+  const answer = await answerToAdd(playlist.id, start);
+  const id = playlistSongId(song);
+  // Only Apple Music's answer is logged. For the others, no refusal in time counts as accepted.
+  if (answer === "unknown" && song.provider === "apple") doubtAdd(playlist.id, id);
+  if (answer !== "refused") return;
   // So it can be tried again right away.
-  release(addTo(playlist, playlistSongId(song)));
+  forgetAdded(playlist, id);
   await showHUD(`⚠️ ${songName(song)} wasn't added to ${playlist.name}`);
 }
 
@@ -281,7 +307,9 @@ export async function addToPlaylist(playlist: Playlist, song: Current, { fromLis
     const result = await sendToPlaylist(playlist, song);
     if (result === "unsure") {
       // The list stays, to pick the playlist again.
-      await showHUD(`Can't tell if ${song.track.title} is already in ${playlist.name}. Run again to add it anyway`);
+      await showHUD(
+        `${song.track.title} may already be in ${playlist.name}. Open it in Sonora to check, or run again to add`,
+      );
       return;
     }
     if (result === "sent" && start !== undefined) sent = { playlist, song, start };
@@ -306,6 +334,8 @@ export async function removeFromPlaylist(playlist: Playlist, song: Current) {
   try {
     await send("playlist", "remove", playlist.id, song.track.id);
     release(addTo(playlist, song.track.id));
+    // Sonora offers to undo it, which would leave the song in there.
+    doubtAdd(playlist.id, song.track.id);
   } catch (error) {
     if (error instanceof SonoraError && error.message.startsWith("Nothing found")) {
       throw new SonoraError(`This song isn't in ${playlist.name}`, "refused");
