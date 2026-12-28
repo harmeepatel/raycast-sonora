@@ -62,18 +62,9 @@ function HitActions({ hit }: { hit: Hit }) {
       <Action
         title="Play Next"
         icon={Icon.Forward}
-        onAction={() =>
-          performFromList(
-            async () => {
-              await showToast({ style: Toast.Style.Animated, title: `Queuing ${hit.title}` });
-              await send("play-next", hit.link);
-              return `${hit.title} plays next`;
-            },
-            () => refreshSongs(["next-track"]),
-          )
-        }
+        onAction={() => queue("play-next", hit, `${hit.title} plays next`)}
       />
-      <Action title="Add to Queue" icon={Icon.Plus} onAction={() => addToQueue(hit)} />
+      <Action title="Add to Queue" icon={Icon.Plus} onAction={() => queue("add", hit, `Added ${hit.title} to queue`)} />
       <Action
         title="Open in Sonora"
         icon={Icon.AppWindow}
@@ -90,12 +81,12 @@ function HitActions({ hit }: { hit: Hit }) {
 }
 
 /** Leaves the window open, so several things can be queued in a row. */
-async function addToQueue(hit: Hit) {
+async function queue(command: "play-next" | "add", hit: Hit, done: string) {
   const toast = await showToast({ style: Toast.Style.Animated, title: `Queuing ${hit.title}` });
   try {
-    await send("add", hit.link);
+    await send(command, hit.link);
     toast.style = Toast.Style.Success;
-    toast.title = `Added ${hit.title} to queue`;
+    toast.title = done;
     await refreshSongs(["next-track"]);
   } catch (error) {
     await showError(error);
