@@ -32,7 +32,7 @@ Skip a song, save it to a playlist or line up the next one, without leaving what
 | **Play / Pause**                 | Pauses the music, or picks up where you left off                                                           |
 | **Next Song**, **Previous Song** | Skip either way. Each shows the song you'll land on before you press it                                    |
 | **Volume**                       | Type `40` to set the level, or `+5` and `-5` to nudge it                                                   |
-| **Toggle Mute**                  | Silences Sonora and leaves the rest of your Mac alone                                                      |
+| **Toggle Mute**                  | Silences Sonora and leaves your other sounds alone                                                         |
 | **Toggle Shuffle**               | Mixes up what's next. Run it again to turn that off                                                        |
 | **Cycle Repeat**                 | Each press moves on: repeat everything, repeat this song, or don't repeat                                  |
 | **Switch Music Service**         | Move Sonora from, say, Apple Music to Spotify. This stops the music and clears the queue, so it asks first |
@@ -53,7 +53,7 @@ Skip a song, save it to a playlist or line up the next one, without leaving what
 
 ## Install
 
-You need a Mac with [Sonora](https://sonorahq.org), [Raycast](https://www.raycast.com) and [Node.js](https://nodejs.org) 22.22.2 or newer.
+You need macOS or Windows with [Sonora](https://sonorahq.org), [Raycast](https://www.raycast.com) and [Node.js](https://nodejs.org) 22.22.2 or newer.
 
 ```bash
 git clone https://github.com/harmeepatel/raycast-sonora.git
@@ -66,10 +66,11 @@ When the commands appear in Raycast, press `Ctrl+C`. They stay installed. Then s
 <details>
 <summary><b>Good to know</b></summary>
 
-- **Sonora has to be running.** If it isn't in `/Applications`, set its location in the extension's settings.
+- **Sonora has to be running.** If it isn't where its installer puts it, set its location in the extension's settings.
 - **Removing is careful.** It takes out every copy of the song, so if there's more than one, you're asked to run it again. Sonora then shows **Undo** for a few seconds.
-- **Brand-new playlists:** if Sonora hasn't saved a playlist on your Mac yet, the extension can't tell whether your song is in it, and asks you to run the command again to add it.
+- **Brand-new playlists:** if Sonora hasn't saved a playlist on your computer yet, the extension can't tell whether your song is in it, and asks you to run the command again to add it.
 - **Music services:** Open Playlist works with Apple Music, Spotify, Tidal, Deezer, YouTube Music and SoundCloud. Copy Song Link works with all of those except SoundCloud. Neither works with your own files.
+- **On Windows,** Search Music stays on your last search after you queue songs and close Raycast. On a Mac it goes back to the start. There is no Linux version, because Raycast has none.
 - **Changes made in Sonora** can take up to 30 seconds to show in Raycast.
 
 </details>
@@ -96,7 +97,7 @@ Most commands answer in about **10 ms**, and every list is ready in about **20 m
 
 **Not included:** Raycast opening the command and drawing its window, Sonora or your music service carrying out a change, and anything that waits for the internet, such as search results and Copy Song Link.
 
-**Try it:** play a song in Sonora (you can pause it), then run this in the project's folder. It takes about a minute, and only reads from Sonora, so your music, queue and playlists stay as they are.
+**Try it (on a Mac):** play a song in Sonora (you can pause it), then run this in the project's folder. It takes about a minute, and only reads from Sonora, so your music, queue and playlists stay as they are.
 
 ```bash
 npm run benchmark

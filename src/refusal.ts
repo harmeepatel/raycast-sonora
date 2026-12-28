@@ -1,9 +1,6 @@
 import { closeSync, fstatSync, openSync, readSync, statSync } from "node:fs";
-import { homedir } from "node:os";
-import { join } from "node:path";
+import { LOG } from "./platform";
 
-/** Sonora's log, the only place that tells how a playlist change ended. */
-const LOG = join(homedir(), "Library/Caches/sonora/sonora.log");
 /** Apple Music usually answers within a second. */
 const WAIT = 8_000;
 const CHECK_EVERY = 200;

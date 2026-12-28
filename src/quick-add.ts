@@ -52,7 +52,7 @@ export default async function AddToDefaultPlaylist({
   }
 }
 
-/** Whether Sonora just opened and hasn't listed the service's playlists yet, only those on this Mac. */
+/** Whether Sonora just opened and hasn't listed the service's playlists yet, only those on this computer. */
 async function isLoading(id: string, playlists: Playlist[]) {
   if (playlists.some((each) => !isLocal(each))) return false;
   const service = await ask<string | null>("provider");

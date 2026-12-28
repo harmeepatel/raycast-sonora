@@ -1,6 +1,5 @@
 import { connect } from "node:net";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { SOCKET } from "./platform";
 
 /** The version of Sonora's protocol these requests are written for. Sonora turns down any other. */
 const VERSION = 2;
@@ -57,7 +56,7 @@ export function change([command, ...rest]: string[]): unknown {
 /** Sends one line and waits for the one that answers it. Nothing if Sonora can't be reached, so nothing was sent. */
 function exchange(request: unknown) {
   return new Promise<string | undefined>((resolve, reject) => {
-    const socket = connect(join(tmpdir(), "sonora.sock"));
+    const socket = connect(SOCKET);
     let isSent = false;
     let answer = "";
     socket.setEncoding("utf8");

@@ -1,10 +1,6 @@
-import { homedir } from "node:os";
-import { join } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
+import { CACHE } from "./platform";
 import type { Track } from "./sonora";
-
-/** Where Sonora saves the songs of each playlist. Its command line can't list them. */
-const CACHE = join(homedir(), "Library/Caches/sonora/cache.sqlite");
 
 const keyOf = (provider: string, playlistId: string) => `${provider}/playlist-pages/${playlistId}`;
 

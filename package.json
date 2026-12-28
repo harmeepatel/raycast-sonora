@@ -6,7 +6,8 @@
   "icon": "sonora.png",
   "author": "your-raycast-username",
   "platforms": [
-    "macOS"
+    "macOS",
+    "Windows"
   ],
   "categories": [
     "Media"
@@ -193,10 +194,12 @@
     {
       "name": "sonoraApp",
       "title": "Sonora App",
-      "description": "The Sonora application to control",
+      "description": "Where Sonora is, if it isn't in the usual place. On Windows, the path to sonora.exe",
       "type": "textfield",
       "required": false,
-      "default": "/Applications/Sonora.app"
+      "default": {
+        "macOS": "/Applications/Sonora.app"
+      }
     }
   ],
   "dependencies": {

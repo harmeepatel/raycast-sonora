@@ -1,4 +1,5 @@
 import { ChildProcess, execFile } from "node:child_process";
+import { isWindows } from "./platform";
 
 /**
  * Raycast doesn't say when its window is closed, so this asks macOS, which needs no permission for it. It follows the
@@ -28,9 +29,9 @@ function run() {
 
 let watcher: ChildProcess | undefined;
 
-/** Calls back once when Raycast's window is closed. Asking again meanwhile changes nothing. */
+/** Calls back once when Raycast's window is closed, on macOS only. Asking again meanwhile changes nothing. */
 export function whenClosed(then: () => void) {
-  if (watcher) return;
+  if (watcher || isWindows) return;
   const started = execFile("/usr/bin/osascript", ["-l", "JavaScript", "-e", SCRIPT], (error, answer) => {
     if (watcher !== started) return;
     watcher = undefined;

@@ -20,7 +20,7 @@ const LINKS: Record<string, (id: string) => string> = {
 /** Sonora plays and opens playlists by link, not id. */
 function linkTo(playlist: Playlist, provider: string | null) {
   const link = LINKS[provider ?? ""];
-  // Ids with a colon are lists the service made, such as mixes, or files on this Mac.
+  // Ids with a colon are lists the service made, such as mixes, or files on this computer.
   if (!link || playlist.id.includes(":")) throw new Error(`Sonora can't open ${playlist.name} from here`);
   return link(encodeURIComponent(playlist.id));
 }

@@ -12,6 +12,7 @@ import {
   updateCommandMetadata,
 } from "@raycast/api";
 import { askDirectly, change, sendDirectly } from "./direct";
+import { appAt, commandLineOf } from "./platform";
 import { collaborativePlaylists, findInPlaylist } from "./playlist-songs";
 import { claim, isConfirmed, isRemembered, release } from "./recent";
 import { isAddRefused, logEnd } from "./refusal";
@@ -92,13 +93,13 @@ class SonoraError extends Error {
 }
 
 function appPath() {
-  return getPreferenceValues<{ sonoraApp?: string }>().sonoraApp?.trim() || "/Applications/Sonora.app";
+  return appAt(getPreferenceValues<{ sonoraApp?: string }>().sonoraApp);
 }
 
 /** Runs Sonora's own command line, which talks to the running app over a local socket. */
 function run(args: string[], options: { signal?: AbortSignal; timeout?: number } = {}): Promise<string> {
   return new Promise((resolve, reject) => {
-    execFile(`${appPath()}/Contents/MacOS/sonora`, args, { timeout: 15_000, ...options }, (error, stdout, stderr) => {
+    execFile(commandLineOf(appPath()), args, { timeout: 15_000, ...options }, (error, stdout, stderr) => {
       if (!error) return resolve(stdout);
       if (error.code === "ENOENT") return reject(new SonoraError("Sonora isn't installed there", "not-found"));
       if (error.code === NOT_RUNNING) return reject(new SonoraError("Sonora isn't running", "not-running"));
@@ -197,7 +198,7 @@ export function playlistSongId({ track: { id } }: Current) {
 /** Whether a song is a file from the music folder instead of the service's. */
 export const isFile = (songId: string) => songId.startsWith("local:");
 
-/** Whether a playlist is kept on this Mac instead of by the service. */
+/** Whether a playlist is kept on this computer instead of by the service. */
 export const isLocal = (playlist: Playlist) => playlist.id.startsWith("local-playlist:");
 
 /**
@@ -208,7 +209,7 @@ export function canHold(playlist: Playlist, song: Current) {
   return isLocal(playlist) === isFile(playlistSongId(song));
 }
 
-/** Creates a playlist with one song in it, kept with the song: on this Mac for your own files. */
+/** Creates a playlist with one song in it, kept with the song: on this computer for your own files. */
 export async function createPlaylist(name: string, songId: string) {
   const local = isFile(songId);
   if (await sendDirectly({ playlists: { create: { name, tracks: [songId], local } } })) return;
