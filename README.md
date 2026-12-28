@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="media/sonora.webp" width="96" alt="Sonora icon">
+<img src="assets/sonora.png" width="96" alt="Sonora icon">
 
 # Sonora for Raycast
 
