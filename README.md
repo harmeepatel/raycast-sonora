@@ -2,7 +2,7 @@
 
 <img src="media/banner.svg" alt="Sonora for Raycast: your music, one keystroke away">
 
-**[Get Sonora](https://sonorahq.org)** · **[Get Raycast](https://www.raycast.com)** · **[Install](#install)** · **[Commands](#commands)** · **[Performance](#performance)**
+**[Get Sonora](https://sonorahq.org)** · **[Get Raycast](https://www.raycast.com)** · **[Install](#install)** · **[Commands](#commands)** · **[Performance](#performance)** · **[Battery](#battery)**
 
 </div>
 
@@ -68,11 +68,10 @@ When the commands appear in Raycast, press `Ctrl+C`. They stay installed. Then s
 
 - **Sonora has to be running.** If it isn't where its installer puts it, set its location in the extension's settings.
 - **Removing is careful.** It takes out every copy of the song, so if there's more than one, you're asked to run it again. Sonora then shows **Undo** for a few seconds.
-- **Brand-new playlists:** if Sonora hasn't saved a playlist on your computer yet, the extension can't tell whether your song is in it, and asks you to run the command again to add it.
+- **When it can't tell** whether a playlist already has your song, such as a brand-new playlist or one you just changed in Sonora, it doesn't add it right away. Check in Sonora, or run the command again to add it.
 - **Music services:** Open Playlist works with Apple Music, Spotify, Tidal, Deezer, YouTube Music and SoundCloud. Copy Song Link works with all of those except SoundCloud. Neither works with your own files.
 - **Pictures in Search Music** come straight from the public pages of Apple Music, Spotify, Deezer, YouTube Music, Tidal and SoundCloud, without your account. Apple Music and Deezer also give the album, year, number of songs and explicit mark. Results from your own server keep an icon.
 - **On Windows,** Search Music stays on your last search after you queue songs and close Raycast. On a Mac it goes back to the start. There is no Linux version, because Raycast has none.
-- **Changes made in Sonora** can take up to 15 seconds to show in Raycast. To save battery, only Now Playing checks that often, for all commands. If you turn it off, it can take 10 minutes.
 
 </details>
 
@@ -86,13 +85,15 @@ Most commands answer in about **10 ms**, and every list is ready in about **20 m
 | Command                                                  | Typical  | Slowest |
 | -------------------------------------------------------- | -------- | ------- |
 | Now Playing                                              | 8 ms     | 9 ms    |
-| Play / Pause, Like, Shuffle, Repeat, Mute, Volume        | 9 ms     | 11 ms   |
-| Search Music, until you can type                         | 9 ms     | 12 ms   |
-| Next Song, Previous Song, Create Playlist                | 10 ms    | 12 ms   |
-| Remove from or add to a playlist of 213 songs            | 11–12 ms | 17 ms   |
-| Switch Music Service, Open Playlist                      | 14–15 ms | 21 ms   |
-| Queue, with 91 songs                                     | 19 ms    | 26 ms   |
-| Set Default Playlist, Add to Playlist, with 47 playlists | 20–21 ms | 29 ms   |
+| Play / Pause, Like, Shuffle, Repeat, Mute, Volume        | 9 ms     | 12 ms   |
+| Search Music, until you can type                         | 9 ms     | 10 ms   |
+| Next Song, Previous Song                                 | 10 ms    | 12 ms   |
+| Remove from a playlist of 214 songs                      | 12 ms    | 13 ms   |
+| Create Playlist                                          | 13 ms    | 13 ms   |
+| Switch Music Service, Open Playlist                      | 14–15 ms | 16 ms   |
+| Add to Default Playlist, with 214 songs in it            | 16 ms    | 95 ms   |
+| Queue, with 117 songs                                    | 19 ms    | 22 ms   |
+| Set Default Playlist, Add to Playlist, with 47 playlists | 20–21 ms | 23 ms   |
 
 **How:** 30 runs of each command, each in a new process with Raycast's own Node.js. The clock runs from loading the command's code until it shows its message or its finished list. Typical is the median. Measured on an Intel Core i9-9880H MacBook Pro with macOS 15.8.3 and Sonora 0.55.2.
 
@@ -109,6 +110,15 @@ Add `-- 50 "My Playlist"` for 50 runs, using a playlist of yours for the add and
 </details>
 
 To check that a song is never added twice to a playlist, run `npm test`. It uses a made-up Sonora, so your playlists stay as they are.
+
+## Battery
+
+> [!NOTE]
+> To show the current song, volume and more in Raycast's search, this extension checks Sonora every 30 seconds, even while Raycast is closed. That uses about 1 second of processor time a minute, which may cost around 4 minutes of battery per charge on a 2018 MacBook Pro. **_This is only an estimate_**, worked out from processor use. It wasn't measured on battery, and your computer will differ.
+
+- **What you do through the extension** shows right away.
+- **What changes in Sonora itself,** such as the next song starting, can take up to 30 seconds to show.
+- **To use even less,** turn off Now Playing in Raycast's settings. The other commands keep working, but the text next to them can be up to 10 minutes old.
 
 ---
 
