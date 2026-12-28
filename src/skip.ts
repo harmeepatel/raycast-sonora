@@ -1,11 +1,15 @@
 import { environment, LaunchType } from "@raycast/api";
 import { ask, Current, performPlayback, Queue, QUEUE_LIMIT, send, showBesideName, songName } from "./sonora";
 
-/** Shows the song a skip would play next to the command's name. */
-async function showTarget(direction: "next" | "previous") {
-  const queue = await ask<Queue>("queue");
+/** The name of the song a skip would play. */
+export async function targetName(direction: "next" | "previous", queue: Queue) {
   const target = direction === "next" ? (queue.upcoming[0] ?? (await startOver(queue))) : queue.previous.at(-1);
-  await showBesideName(target && songName(target));
+  return target && songName(target);
+}
+
+/** Shows that name next to the command's. */
+async function showTarget(direction: "next" | "previous") {
+  await showBesideName(await targetName(direction, await ask<Queue>("queue")));
 }
 
 /** The song that follows the last one when the whole queue repeats. */

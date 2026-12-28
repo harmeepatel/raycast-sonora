@@ -34,6 +34,8 @@ export type Current = {
   track: Track;
   shuffle: boolean;
   repeat: "off" | "all" | "one";
+  volume: number;
+  liked: boolean | null;
   provider: string | null;
   /** Where the song was played from. */
   origin: { kind: string; id: string; name: string | null } | null;

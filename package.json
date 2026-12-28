@@ -63,7 +63,7 @@
       "keywords": [
         "skip"
       ],
-      "interval": "15s"
+      "interval": "10m"
     },
     {
       "name": "previous-track",
@@ -73,7 +73,7 @@
       "keywords": [
         "back"
       ],
-      "interval": "15s"
+      "interval": "10m"
     },
     {
       "name": "toggle-like",
@@ -84,7 +84,7 @@
         "favorite",
         "love"
       ],
-      "interval": "15s"
+      "interval": "10m"
     },
     {
       "name": "copy-link",
@@ -101,7 +101,7 @@
       "title": "Toggle Shuffle",
       "description": "Turn shuffle on or off",
       "mode": "no-view",
-      "interval": "30s"
+      "interval": "10m"
     },
     {
       "name": "cycle-repeat",
@@ -114,14 +114,14 @@
       "title": "Toggle Mute",
       "description": "Mute or unmute Sonora",
       "mode": "no-view",
-      "interval": "30s"
+      "interval": "10m"
     },
     {
       "name": "volume",
       "title": "Volume",
       "description": "Set Sonora's volume, with the current level shown next to the command",
       "mode": "no-view",
-      "interval": "30s",
+      "interval": "10m",
       "arguments": [
         {
           "name": "level",
