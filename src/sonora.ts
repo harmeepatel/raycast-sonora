@@ -5,6 +5,7 @@ import {
   LaunchType,
   open,
   openExtensionPreferences,
+  PopToRootType,
   showHUD,
   showToast,
   Toast,
@@ -246,21 +247,53 @@ async function sendToPlaylist(playlist: Playlist, song: Current) {
   return "sent";
 }
 
-/** Adds the song and says so at once, then warns if the service turns it down: Sonora doesn't wait for its answer. */
-export async function addToPlaylist(playlist: Playlist, song: Current) {
-  const start = logEnd();
-  let isSent = false;
-  await perform(async () => {
-    const result = await sendToPlaylist(playlist, song);
-    isSent = result === "sent";
-    if (isSent) return `Sent ${songName(song)} to ${playlist.name}`;
-    if (result === "present") return `${songName(song)} is already in ${playlist.name}`;
-    return `Can't tell if ${song.track.title} is already in ${playlist.name}. Run again to add it anyway`;
-  });
-  if (!isSent || start === undefined || !(await isAddRefused(playlist.id, start))) return;
+/** A song that was sent to a playlist, and where Sonora's log ended before that. */
+export type Sent = { playlist: Playlist; song: Current; start: number };
+
+/** Warns if the service turns the song down: Sonora doesn't wait for its answer. */
+export async function warnIfRefused({ playlist, song, start }: Sent) {
+  if (!(await isAddRefused(playlist.id, start))) return;
   // So it can be tried again right away.
   release(addTo(playlist, playlistSongId(song)));
   await showHUD(`⚠️ ${songName(song)} wasn't added to ${playlist.name}`);
+}
+
+/** Has another command do that, in the background. False if it's disabled. */
+function warnFromBackground(sent: Sent) {
+  return launchCommand({ name: "quick-add", type: LaunchType.Background, context: { sent } }).then(
+    () => true,
+    () => false,
+  );
+}
+
+/**
+ * Adds the song and says so at once, then warns if the service turns it down. From a list, Raycast also goes back to its
+ * main search, so the list isn't still there the next time it opens.
+ */
+export async function addToPlaylist(playlist: Playlist, song: Current, { fromList = false } = {}) {
+  const start = logEnd();
+  let sent: Sent | undefined;
+  try {
+    const result = await sendToPlaylist(playlist, song);
+    if (result === "unsure") {
+      // The list stays, to pick the playlist again.
+      await showHUD(`Can't tell if ${song.track.title} is already in ${playlist.name}. Run again to add it anyway`);
+      return;
+    }
+    if (result === "sent" && start !== undefined) sent = { playlist, song, start };
+    // Going back ends this command, and the warning with it, so that has to come from elsewhere.
+    const canGoBack = fromList && (!sent || (await warnFromBackground(sent)));
+    if (canGoBack) sent = undefined;
+    await showHUD(
+      result === "sent"
+        ? `Sent ${songName(song)} to ${playlist.name}`
+        : `${songName(song)} is already in ${playlist.name}`,
+      canGoBack ? { popToRootType: PopToRootType.Immediate } : undefined,
+    );
+  } catch (error) {
+    await showError(error);
+  }
+  if (sent) await warnIfRefused(sent);
 }
 
 /** Takes every copy of the song out of the playlist. It stays in the library. */

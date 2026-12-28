@@ -42,7 +42,11 @@ export default function AddToPlaylist() {
           accessories={playlist.id === defaultId ? [{ tag: "Default" }] : []}
           actions={
             <ActionPanel>
-              <Action title="Add Song" icon={Icon.Plus} onAction={() => addToPlaylist(playlist, data.song)} />
+              <Action
+                title="Add Song"
+                icon={Icon.Plus}
+                onAction={() => addToPlaylist(playlist, data.song, { fromList: true })}
+              />
               <Action title="Set as Default Playlist" icon={Icon.Pin} onAction={() => setAsDefault(playlist)} />
             </ActionPanel>
           }

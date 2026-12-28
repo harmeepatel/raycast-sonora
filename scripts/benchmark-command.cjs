@@ -106,6 +106,7 @@ const raycast = {
   Color: names,
   Keyboard: { Shortcut: { Common: names } },
   LaunchType: { UserInitiated: "userInitiated", Background: "background" },
+  PopToRootType: names,
   Toast: { Style: { Success: "success", Failure: "failure", Animated: "animated" } },
   LocalStorage: { getItem: async () => playlistId, setItem: async () => {}, removeItem: async () => {} },
   environment: { launchType: "userInitiated", supportPath },

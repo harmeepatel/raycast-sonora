@@ -1,4 +1,4 @@
-import { environment, launchCommand, LaunchType } from "@raycast/api";
+import { environment, launchCommand, LaunchProps, LaunchType } from "@raycast/api";
 import { getDefaultId } from "./default-playlist";
 import { isKnownPlaylist } from "./playlist-songs";
 import {
@@ -9,8 +9,10 @@ import {
   isLocal,
   listPlaylists,
   Playlist,
+  Sent,
   showBesideName,
   showError,
+  warnIfRefused,
 } from "./sonora";
 
 /** Shows the playlist's name next to the command. */
@@ -19,8 +21,12 @@ async function showDefault() {
   await showBesideName(playlists.find((each) => each.id === id)?.name);
 }
 
-export default async function AddToDefaultPlaylist() {
+export default async function AddToDefaultPlaylist({
+  launchContext,
+}: LaunchProps<{ launchContext?: { sent?: Sent } }>) {
   if (environment.launchType === LaunchType.Background) {
+    // Add Current Song to Playlist closes before the service answers.
+    if (launchContext?.sent) return await warnIfRefused(launchContext.sent);
     // Sonora may be closed, which isn't worth a message here.
     await showDefault().catch(() => showBesideName());
     return;
