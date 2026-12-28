@@ -3,8 +3,10 @@
  * without an account. Servers of your own have no such pages.
  */
 
-/** How many to look up at a time, which keeps within the services' limits. */
-const AT_ONCE = 4;
+/** How many to look up at a time. */
+const AT_ONCE = 10;
+/** Milliseconds between requests to Deezer, which refuses more than 50 in 5 seconds. */
+const DEEZER_GAP = 110;
 /** After this many failures in a row, such as without internet, the rest isn't tried. */
 const MAX_FAILURES = 3;
 const TIMEOUT = 10_000;
@@ -34,11 +36,11 @@ function sourceOf(link: string) {
   return protocol === "https:" && Object.hasOwn(SOURCES, host) ? SOURCES[host] : undefined;
 }
 
-/** Whether the link's service shows its pictures to everyone. */
-const hasPictures = (link: string) => sourceOf(link) !== undefined;
-
 /** The picture's address, null if there is none, or undefined if it hasn't been found yet. */
 export const pictureOf = (link: string) => found.get(link);
+
+/** Loads what makes requests ahead of time. That takes about 30 ms, in which nothing else can happen. */
+export const prepare = () => void globalThis.Response;
 
 /** Finds one picture, unless that's already done or underway. */
 export async function findPicture(link: string): Promise<void> {
@@ -56,7 +58,8 @@ export async function findPicture(link: string): Promise<void> {
 export function findPictures(links: string[], onFound: () => void) {
   let isStopped = false;
   let failures = 0;
-  const left = links.filter((link) => hasPictures(link) && !found.has(link));
+  const left = links.filter((link) => !found.has(link) && sourceOf(link));
+  if (!left.length) return undefined;
 
   async function work() {
     while (!isStopped && failures < MAX_FAILURES && left.length) {
@@ -70,8 +73,8 @@ export function findPictures(links: string[], onFound: () => void) {
     }
   }
 
-  findTogether(left).then(() => {
-    if (!isStopped) onFound();
+  findTogether(left).then((hasFound) => {
+    if (hasFound && !isStopped) onFound();
     for (let count = 0; count < AT_ONCE; count++) work();
   });
   return () => {
@@ -89,7 +92,7 @@ async function findTogether(links: string[]) {
     country = place;
     ids.set(id, link);
   }
-  if (!ids.size) return;
+  if (!ids.size) return false;
 
   type Result = { trackId?: number; collectionId?: number; artworkUrl100?: string };
   const search = get(`https://itunes.apple.com/lookup?country=${country}&id=${[...ids.keys()].join()}`)
@@ -104,6 +107,7 @@ async function findTogether(links: string[]) {
     .finally(() => ids.forEach((link) => underway.delete(link)));
   ids.forEach((link) => underway.set(link, search));
   await search;
+  return true;
 }
 
 /** Undefined if there's no such thing. Fails if the service can't tell right now. */
@@ -127,7 +131,11 @@ async function fromPage(link: URL) {
   for await (const part of response.body) {
     page += decoder.decode(part, { stream: true });
     const address = /<meta property="og:image" content="([^"]*)"/.exec(page)?.[1].replaceAll("&amp;", "&");
-    if (address) return URL.canParse(address) && PICTURE_HOST.test(new URL(address).host) ? address : undefined;
+    if (address) {
+      if (!URL.canParse(address) || !PICTURE_HOST.test(new URL(address).host)) return undefined;
+      // A copy: a part of a string keeps all of it in memory, which here is the whole page.
+      return Buffer.from(address).toString();
+    }
     if (page.length > PAGE_LIMIT) break;
   }
   return undefined;
@@ -139,7 +147,14 @@ async function fromEmbed(service: string, link: URL) {
   return answer?.thumbnail_url;
 }
 
+/** When the next request to Deezer can go out. */
+let deezerIsFree = 0;
+
 async function fromDeezer({ pathname }: URL) {
+  const now = Date.now();
+  const turn = Math.max(now, deezerIsFree);
+  deezerIsFree = turn + DEEZER_GAP;
+  if (turn > now) await new Promise((resolve) => setTimeout(resolve, turn - now));
   const address = `https://api.deezer.com${pathname}`;
   if (!pathname.startsWith("/track/")) {
     // Only where it leads matters, not the picture itself.
@@ -153,9 +168,15 @@ async function fromDeezer({ pathname }: URL) {
   return answer?.album?.cover_big;
 }
 
-/** The address of a small picture, for services that offer several sizes. */
+/**
+ * The address of a small picture, for services that offer several sizes. Once shown, one of 640 by
+ * 640 takes 1.6 MB of memory, and one of 96 by 96 only 0.04 MB.
+ */
 function sized(address: string) {
   const { host } = new URL(address);
+  if (host === "resources.tidal.com") return address.replace(/\/\d+x\d+\.jpg$/, "/160x160.jpg");
+  if (host.endsWith(".dzcdn.net")) return address.replace(/\/\d+x\d+-/, `/${SIZE}x${SIZE}-`);
+  if (host.endsWith(".sndcdn.com")) return address.replace(/-t500x500\./, "-large.");
   if (host.endsWith(".mzstatic.com")) return address.replace(/\/[^/]*$/, `/${SIZE}x${SIZE}cc.jpg`);
   if (host.endsWith(".googleusercontent.com")) return address.replace(/(=[^/]*)?$/, `=w${SIZE}-h${SIZE}-p-l90-rj`);
   // The smallest picture of a video without black bars.

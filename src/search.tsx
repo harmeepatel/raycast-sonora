@@ -1,6 +1,6 @@
 import { Action, ActionPanel, Icon, Image, LaunchProps, List, popToRoot, showToast, Toast } from "@raycast/api";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { findPicture, findPictures, pictureOf } from "./artwork";
+import { memo, useEffect, useMemo, useState } from "react";
+import { findPicture, findPictures, pictureOf, prepare } from "./artwork";
 import { clock, Hit, openInSonora, performFromList, refreshSongs, search, send, showError } from "./sonora";
 import { stopWatching, whenClosed } from "./when-closed";
 
@@ -13,8 +13,7 @@ export default function Search({ fallbackText }: LaunchProps) {
   const { hits, isLoading } = useSearch(query.trim());
   useEffect(() => stopWatching, []);
   const shown = useMemo(() => (kind === "all" ? hits : hits.filter((hit) => hit.kind === kind)), [hits, kind]);
-  const [selected, setSelected] = useState<string | null>(null);
-  usePictures(shown, selected);
+  const redraw = usePictures(shown);
 
   return (
     <List
@@ -22,7 +21,11 @@ export default function Search({ fallbackText }: LaunchProps) {
       searchText={query}
       onSearchTextChange={setQuery}
       throttle
-      onSelectionChange={setSelected}
+      onSelectionChange={(id) => {
+        const hit = shown.find((each) => idOf(each) === id);
+        // Its turn may not come for a while. Without a picture, the icon stays.
+        if (hit && pictureOf(hit.link) === undefined) findPicture(hit.link).then(redraw, () => {});
+      }}
       searchBarPlaceholder="Search songs, albums, artists and playlists"
       searchBarAccessory={
         <List.Dropdown tooltip="Show" onChange={setKind}>
@@ -39,7 +42,7 @@ export default function Search({ fallbackText }: LaunchProps) {
         title={!query.trim() ? "Search for something to play" : isLoading ? "Searching" : "Nothing found"}
       />
       {shown.map((hit) => (
-        <Result key={idOf(hit)} hit={hit} />
+        <Result key={idOf(hit)} hit={hit} picture={pictureOf(hit.link)} />
       ))}
     </List>
   );
@@ -47,8 +50,8 @@ export default function Search({ fallbackText }: LaunchProps) {
 
 const idOf = (hit: Hit) => `${hit.kind}-${hit.id}`;
 
-function Result({ hit }: { hit: Hit }) {
-  const picture = pictureOf(hit.link);
+/** Only drawn again when its picture comes in, not with every key pressed or other picture found. */
+const Result = memo(function Result({ hit, picture }: { hit: Hit; picture?: string | null }) {
   return (
     <List.Item
       id={idOf(hit)}
@@ -59,7 +62,7 @@ function Result({ hit }: { hit: Hit }) {
       actions={<HitActions hit={hit} />}
     />
   );
-}
+});
 
 function HitActions({ hit }: { hit: Hit }) {
   return (
@@ -132,26 +135,27 @@ async function queue(command: "play-next" | "add", hit: Hit, done: string) {
 /** How often the list is redrawn while pictures come in, in milliseconds. */
 const REDRAW = 100;
 
-/** Finds the selected result's picture right away, and the others' from the top. Those come from `pictureOf`. */
-function usePictures(hits: Hit[], selected: string | null) {
+/** Finds pictures from the top, for `pictureOf` to give. Returns what draws the ones found since the last time. */
+function usePictures(hits: Hit[]) {
   const [, setTurn] = useState(0);
-  const timer = useRef<NodeJS.Timeout | undefined>(undefined);
-  const redraw = useCallback(() => {
-    timer.current ??= setTimeout(() => {
-      timer.current = undefined;
+  const [redraw, stop] = useMemo(() => {
+    let timer: NodeJS.Timeout | undefined;
+    const draw = () => {
+      timer = undefined;
       setTurn((before) => before + 1);
-    }, REDRAW);
+    };
+    return [() => void (timer ??= setTimeout(draw, REDRAW)), () => clearTimeout(timer)];
   }, []);
-  useEffect(() => () => clearTimeout(timer.current), []);
-
-  const links = useMemo(() => hits.map((hit) => hit.link), [hits]);
-  useEffect(() => findPictures(links, redraw), [links]);
-
-  const link = hits.find((hit) => idOf(hit) === selected)?.link;
-  useEffect(() => {
-    // Without a picture, the icon stays.
-    if (link && pictureOf(link) === undefined) findPicture(link).then(redraw, () => {});
-  }, [link]);
+  useEffect(() => stop, []);
+  useEffect(
+    () =>
+      findPictures(
+        hits.map(({ link }) => link),
+        redraw,
+      ),
+    [hits],
+  );
+  return redraw;
 }
 
 function useSearch(text: string) {
@@ -164,6 +168,8 @@ function useSearch(text: string) {
     // Typing on drops the older search, so its late answer never replaces a newer one.
     const controller = new AbortController();
     const { signal } = controller;
+    // Sonora takes longer to answer than this, so it's free now but would hold up the results.
+    setImmediate(prepare);
     search(text, signal)
       .then(
         (found) => {
