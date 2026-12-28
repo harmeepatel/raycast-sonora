@@ -1,4 +1,4 @@
-import { Action, ActionPanel, Grid, Icon, LaunchProps, popToRoot, showToast, Toast } from "@raycast/api";
+import { Action, ActionPanel, Icon, Image, LaunchProps, List, popToRoot, showToast, Toast } from "@raycast/api";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { findPicture, findPictures, pictureOf } from "./artwork";
 import { clock, Hit, openInSonora, performFromList, refreshSongs, search, send, showError } from "./sonora";
@@ -17,9 +17,7 @@ export default function Search({ fallbackText }: LaunchProps) {
   usePictures(shown, selected);
 
   return (
-    <Grid
-      columns={8}
-      fit={Grid.Fit.Fill}
+    <List
       isLoading={isLoading}
       searchText={query}
       onSearchTextChange={setQuery}
@@ -27,23 +25,23 @@ export default function Search({ fallbackText }: LaunchProps) {
       onSelectionChange={setSelected}
       searchBarPlaceholder="Search songs, albums, artists and playlists"
       searchBarAccessory={
-        <Grid.Dropdown tooltip="Show" onChange={setKind}>
-          <Grid.Dropdown.Item title="Everything" value="all" />
-          <Grid.Dropdown.Item title="Songs" value="song" icon={ICON.song} />
-          <Grid.Dropdown.Item title="Albums" value="album" icon={ICON.album} />
-          <Grid.Dropdown.Item title="Artists" value="artist" icon={ICON.artist} />
-          <Grid.Dropdown.Item title="Playlists" value="playlist" icon={ICON.playlist} />
-        </Grid.Dropdown>
+        <List.Dropdown tooltip="Show" onChange={setKind}>
+          <List.Dropdown.Item title="Everything" value="all" />
+          <List.Dropdown.Item title="Songs" value="song" icon={ICON.song} />
+          <List.Dropdown.Item title="Albums" value="album" icon={ICON.album} />
+          <List.Dropdown.Item title="Artists" value="artist" icon={ICON.artist} />
+          <List.Dropdown.Item title="Playlists" value="playlist" icon={ICON.playlist} />
+        </List.Dropdown>
       }
     >
-      <Grid.EmptyView
+      <List.EmptyView
         icon={Icon.MagnifyingGlass}
         title={!query.trim() ? "Search for something to play" : isLoading ? "Searching" : "Nothing found"}
       />
       {shown.map((hit) => (
         <Result key={idOf(hit)} hit={hit} />
       ))}
-    </Grid>
+    </List>
   );
 }
 
@@ -51,18 +49,13 @@ const idOf = (hit: Hit) => `${hit.kind}-${hit.id}`;
 
 function Result({ hit }: { hit: Hit }) {
   const picture = pictureOf(hit.link);
-  // Tiles are too narrow for all of this.
-  const about = [hit.title, hit.by, hit.duration === null ? LABEL[hit.kind] : clock(hit.duration)]
-    .filter(Boolean)
-    .join(" · ");
   return (
-    <Grid.Item
+    <List.Item
       id={idOf(hit)}
-      content={{ value: picture ? { source: picture, fallback: ICON[hit.kind] } : ICON[hit.kind], tooltip: about }}
+      icon={picture ? { source: picture, fallback: ICON[hit.kind], mask: Image.Mask.RoundedRectangle } : ICON[hit.kind]}
       title={hit.title}
       subtitle={hit.by}
-      // Tells an album from a song with the same picture and name.
-      accessory={hit.kind === "song" ? undefined : { icon: ICON[hit.kind], tooltip: LABEL[hit.kind] }}
+      accessories={[{ text: hit.duration === null ? LABEL[hit.kind] : clock(hit.duration) }]}
       actions={<HitActions hit={hit} />}
     />
   );
@@ -136,7 +129,7 @@ async function queue(command: "play-next" | "add", hit: Hit, done: string) {
   await goBackIfDone();
 }
 
-/** How often the grid is redrawn while pictures come in, in milliseconds. */
+/** How often the list is redrawn while pictures come in, in milliseconds. */
 const REDRAW = 100;
 
 /** Finds the selected result's picture right away, and the others' from the top. Those come from `pictureOf`. */

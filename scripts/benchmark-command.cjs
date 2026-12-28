@@ -97,14 +97,13 @@ const Detail = Object.assign(container, { Metadata: Object.assign(container, { L
 const Item = Object.assign(() => React.createElement("item"), { Detail });
 const Dropdown = Object.assign(nothing, { Item: nothing, Section: nothing });
 Object.assign(List, { Item, Section: container, EmptyView: nothing, Dropdown });
-const Grid = Object.assign((props) => List(props), { ...List, Fit: names });
 const raycast = {
   List,
-  Grid,
   Action: Object.assign(() => null, { Style: names, CopyToClipboard: nothing, OpenInBrowser: nothing }),
   ActionPanel: Object.assign(() => null, { Section: nothing, Submenu: nothing }),
   Alert: { ActionStyle: names },
   Icon: names,
+  Image: { Mask: names },
   Color: names,
   Keyboard: { Shortcut: { Common: names } },
   LaunchType: { UserInitiated: "userInitiated", Background: "background" },
