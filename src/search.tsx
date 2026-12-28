@@ -1,6 +1,7 @@
-import { Action, ActionPanel, Icon, LaunchProps, List, showToast, Toast } from "@raycast/api";
+import { Action, ActionPanel, Icon, LaunchProps, List, popToRoot, showToast, Toast } from "@raycast/api";
 import { useEffect, useState } from "react";
 import { clock, Hit, openInSonora, performFromList, refreshSongs, search, send, showError } from "./sonora";
+import { stopWatching, whenClosed } from "./when-closed";
 
 const ICON = { song: Icon.Music, album: Icon.Cd, artist: Icon.Person, playlist: Icon.List };
 const LABEL = { song: "Song", album: "Album", artist: "Artist", playlist: "Playlist" };
@@ -9,6 +10,7 @@ export default function Search({ fallbackText }: LaunchProps) {
   const [query, setQuery] = useState(fallbackText ?? "");
   const [kind, setKind] = useState("all");
   const { hits, isLoading } = useSearch(query.trim());
+  useEffect(() => stopWatching, []);
   const shown = kind === "all" ? hits : hits.filter((hit) => hit.kind === kind);
 
   return (
@@ -80,8 +82,26 @@ function HitActions({ hit }: { hit: Hit }) {
   );
 }
 
-/** Leaves the window open, so several things can be queued in a row. */
+/** How many are being queued. */
+let queuing = 0;
+let isClosed = false;
+
+/** Goes back to Raycast's main search, but only after the last one is queued, since it ends this command. */
+async function goBackIfDone() {
+  if (isClosed && !queuing) await popToRoot();
+}
+
+/**
+ * Leaves the window open, so several things can be queued in a row. Once it's closed, Raycast goes back to its main
+ * search, so this one isn't still there the next time it opens.
+ */
 async function queue(command: "play-next" | "add", hit: Hit, done: string) {
+  isClosed = false;
+  queuing++;
+  whenClosed(() => {
+    isClosed = true;
+    return goBackIfDone();
+  });
   const toast = await showToast({ style: Toast.Style.Animated, title: `Queuing ${hit.title}` });
   try {
     await send(command, hit.link);
@@ -90,7 +110,10 @@ async function queue(command: "play-next" | "add", hit: Hit, done: string) {
     await refreshSongs(["next-track"]);
   } catch (error) {
     await showError(error);
+  } finally {
+    queuing--;
   }
+  await goBackIfDone();
 }
 
 function useSearch(text: string) {
