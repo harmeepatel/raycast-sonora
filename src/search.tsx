@@ -1,6 +1,6 @@
 import { Action, ActionPanel, Icon, LaunchProps, List, popToRoot, showToast, Toast } from "@raycast/api";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { findPicture, findPictures, hasPictures, pictureMarkdown, pictureOf } from "./artwork";
+import { findPicture, findPictures, pictureOf } from "./artwork";
 import { clock, Hit, openInSonora, performFromList, refreshSongs, search, send, showError } from "./sonora";
 import { stopWatching, whenClosed } from "./when-closed";
 
@@ -22,7 +22,6 @@ export default function Search({ fallbackText }: LaunchProps) {
       searchText={query}
       onSearchTextChange={setQuery}
       throttle
-      isShowingDetail={shown.some((hit) => hasPictures(hit.link))}
       onSelectionChange={setSelected}
       searchBarPlaceholder="Search songs, albums, artists and playlists"
       searchBarAccessory={
@@ -49,7 +48,6 @@ export default function Search({ fallbackText }: LaunchProps) {
 const idOf = (hit: Hit) => `${hit.kind}-${hit.id}`;
 
 function Result({ hit }: { hit: Hit }) {
-  const { Label } = List.Item.Detail.Metadata;
   const picture = pictureOf(hit.link);
   return (
     <List.Item
@@ -58,18 +56,6 @@ function Result({ hit }: { hit: Hit }) {
       title={hit.title}
       subtitle={hit.by}
       accessories={[{ text: hit.duration === null ? LABEL[hit.kind] : clock(hit.duration) }]}
-      detail={
-        <List.Item.Detail
-          markdown={picture ? pictureMarkdown(picture, "Artwork") : undefined}
-          metadata={
-            <List.Item.Detail.Metadata>
-              <Label title={LABEL[hit.kind]} text={hit.title} />
-              {hit.by && <Label title={hit.kind === "playlist" ? "By" : "Artist"} text={hit.by} />}
-              {hit.duration !== null && <Label title="Length" text={clock(hit.duration)} />}
-            </List.Item.Detail.Metadata>
-          }
-        />
-      }
       actions={<HitActions hit={hit} />}
     />
   );

@@ -10,8 +10,8 @@ const MAX_FAILURES = 3;
 const TIMEOUT = 10_000;
 /** The address is within the first few kilobytes of a page, which can be a hundred times larger. */
 const PAGE_LIMIT = 65_536;
-/** Enough for the largest size a picture is shown at, on a sharp screen. */
-const SIZE = 360;
+/** In pixels. Enough for a list's small pictures on a sharp screen. */
+const SIZE = 96;
 
 /** Every picture found so far, by the link of what it shows. Null is for those without one. */
 const found = new Map<string, string | null>();
@@ -35,7 +35,7 @@ function sourceOf(link: string) {
 }
 
 /** Whether the link's service shows its pictures to everyone. */
-export const hasPictures = (link: string) => sourceOf(link) !== undefined;
+const hasPictures = (link: string) => sourceOf(link) !== undefined;
 
 /** The picture's address, null if there is none, or undefined if it hasn't been found yet. */
 export const pictureOf = (link: string) => found.get(link);
@@ -153,35 +153,12 @@ async function fromDeezer({ pathname }: URL) {
   return answer?.album?.cover_big;
 }
 
-/** The address of a square picture of a suitable size, for services that make any size. */
+/** The address of a small picture, for services that offer several sizes. */
 function sized(address: string) {
   const { host } = new URL(address);
   if (host.endsWith(".mzstatic.com")) return address.replace(/\/[^/]*$/, `/${SIZE}x${SIZE}cc.jpg`);
   if (host.endsWith(".googleusercontent.com")) return address.replace(/(=[^/]*)?$/, `=w${SIZE}-h${SIZE}-p-l90-rj`);
-  // Smaller sizes of a video's picture have black bars, except this one.
-  if (host === "i.ytimg.com" && !isWide(address)) return address.replace(/\/[^/]*$/, "/mqdefault.jpg");
+  // The smallest picture of a video without black bars.
+  if (host === "i.ytimg.com") return address.replace(/\/[^/]*$/, "/mqdefault.jpg");
   return address;
-}
-
-/** Whether it's a picture of a video, not a square one. */
-const isWide = (address: string) => /^https:\/\/i\.ytimg\.com\/.*\/(maxresdefault|mqdefault)\.jpg/.test(address);
-
-/** The largest height, in points, that fits above the details of a list's item without being cut off. */
-const HEIGHT = 180;
-
-/** Shows a picture above the details of a list's item. */
-export function pictureMarkdown(address: string, text: string) {
-  return `![${text}](${withSize(address, isWide(address) ? (HEIGHT * 16) / 9 : HEIGHT)})`;
-}
-
-/** The address, with the size Raycast should draw the picture at. */
-function withSize(address: string, width: number) {
-  try {
-    const url = new URL(address);
-    url.searchParams.set("raycast-width", String(width));
-    url.searchParams.set("raycast-height", String(HEIGHT));
-    return url.href.replace(/[()]/g, (bracket) => (bracket === "(" ? "%28" : "%29"));
-  } catch {
-    return address;
-  }
 }
