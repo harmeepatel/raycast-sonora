@@ -10,8 +10,8 @@ const MAX_FAILURES = 3;
 const TIMEOUT = 10_000;
 /** The address is within the first few kilobytes of a page, which can be a hundred times larger. */
 const PAGE_LIMIT = 65_536;
-/** In pixels. Enough for a list's small pictures on a sharp screen. */
-const SIZE = 96;
+/** In pixels. Enough for a tile of the grid on a sharp screen. */
+const SIZE = 200;
 
 /** Every picture found so far, by the link of what it shows. Null is for those without one. */
 const found = new Map<string, string | null>();
