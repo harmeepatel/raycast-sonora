@@ -1,7 +1,18 @@
 import { Action, ActionPanel, Icon, Image, LaunchProps, List, popToRoot, showToast, Toast } from "@raycast/api";
 import { memo, useEffect, useMemo, useState } from "react";
-import { findPicture, findPictures, pictureOf, prepare } from "./artwork";
-import { clock, Hit, openInSonora, performFromList, refreshSongs, search, send, showError } from "./sonora";
+import { Details, detailsOf, findAllDetails, findDetails, prepare } from "./details";
+import {
+  ask,
+  clock,
+  Current,
+  Hit,
+  openInSonora,
+  performFromList,
+  refreshSongs,
+  search,
+  send,
+  showError,
+} from "./sonora";
 import { stopWatching, whenClosed } from "./when-closed";
 
 const ICON = { song: Icon.Music, album: Icon.Cd, artist: Icon.Person, playlist: Icon.List };
@@ -13,7 +24,8 @@ export default function Search({ fallbackText }: LaunchProps) {
   const { hits, isLoading } = useSearch(query.trim());
   useEffect(() => stopWatching, []);
   const shown = useMemo(() => (kind === "all" ? hits : hits.filter((hit) => hit.kind === kind)), [hits, kind]);
-  const redraw = usePictures(shown);
+  const redraw = useDetails(shown);
+  const playing = usePlaying(hits);
 
   return (
     <List
@@ -24,7 +36,7 @@ export default function Search({ fallbackText }: LaunchProps) {
       onSelectionChange={(id) => {
         const hit = shown.find((each) => idOf(each) === id);
         // Its turn may not come for a while. Without a picture, the icon stays.
-        if (hit && pictureOf(hit.link) === undefined) findPicture(hit.link).then(redraw, () => {});
+        if (hit && !detailsOf(hit.link)) findDetails(hit.link).then(redraw, () => {});
       }}
       searchBarPlaceholder="Search songs, albums, artists and playlists"
       searchBarAccessory={
@@ -42,7 +54,12 @@ export default function Search({ fallbackText }: LaunchProps) {
         title={!query.trim() ? "Search for something to play" : isLoading ? "Searching" : "Nothing found"}
       />
       {shown.map((hit) => (
-        <Result key={idOf(hit)} hit={hit} picture={pictureOf(hit.link)} />
+        <Result
+          key={idOf(hit)}
+          hit={hit}
+          details={detailsOf(hit.link)}
+          isPlaying={hit.kind === "song" && hit.id === playing}
+        />
       ))}
     </List>
   );
@@ -50,15 +67,28 @@ export default function Search({ fallbackText }: LaunchProps) {
 
 const idOf = (hit: Hit) => `${hit.kind}-${hit.id}`;
 
-/** Only drawn again when its picture comes in, not with every key pressed or other picture found. */
-const Result = memo(function Result({ hit, picture }: { hit: Hit; picture?: string | null }) {
+/** Long album names would take the room of the song's own. */
+const shorten = (name: string) => (name.length > 32 ? `${name.slice(0, 31).trimEnd()}…` : name);
+
+type ResultProps = { hit: Hit; details?: Details; isPlaying: boolean };
+
+/** Only drawn again when something about it changes, not with every key pressed or picture found for another. */
+const Result = memo(function Result({ hit, details = {}, isPlaying }: ResultProps) {
+  const { picture, album, year, songs, isExplicit } = details;
+  const about = [year, songs && (songs === 1 ? "1 song" : `${songs} songs`)].filter(Boolean).join(" · ");
   return (
     <List.Item
       id={idOf(hit)}
       icon={picture ? { source: picture, fallback: ICON[hit.kind], mask: Image.Mask.RoundedRectangle } : ICON[hit.kind]}
       title={hit.title}
       subtitle={hit.by}
-      accessories={[{ text: hit.duration === null ? LABEL[hit.kind] : clock(hit.duration) }]}
+      accessories={[
+        ...(album ? [{ text: shorten(album), tooltip: album }] : []),
+        ...(about ? [{ text: about }] : []),
+        ...(isPlaying ? [{ icon: Icon.SpeakerHigh, tooltip: "Playing now" }] : []),
+        ...(isExplicit ? [{ tag: "E", tooltip: "Explicit" }] : []),
+        { text: hit.duration === null ? LABEL[hit.kind] : clock(hit.duration) },
+      ]}
       actions={<HitActions hit={hit} />}
     />
   );
@@ -132,11 +162,11 @@ async function queue(command: "play-next" | "add", hit: Hit, done: string) {
   await goBackIfDone();
 }
 
-/** How often the list is redrawn while pictures come in, in milliseconds. */
+/** How often the list is redrawn while details come in, in milliseconds. */
 const REDRAW = 100;
 
-/** Finds pictures from the top, for `pictureOf` to give. Returns what draws the ones found since the last time. */
-function usePictures(hits: Hit[]) {
+/** Finds details from the top, for `detailsOf` to give. Returns what draws the ones found since the last time. */
+function useDetails(hits: Hit[]) {
   const [, setTurn] = useState(0);
   const [redraw, stop] = useMemo(() => {
     let timer: NodeJS.Timeout | undefined;
@@ -149,13 +179,40 @@ function usePictures(hits: Hit[]) {
   useEffect(() => stop, []);
   useEffect(
     () =>
-      findPictures(
+      findAllDetails(
         hits.map(({ link }) => link),
         redraw,
       ),
     [hits],
   );
   return redraw;
+}
+
+/** How often to check which song is playing, in milliseconds. */
+const CHECK_PLAYING = 2_000;
+
+/** The id of the song that's playing, kept up to date while there are results. */
+function usePlaying(hits: Hit[]) {
+  const [id, setId] = useState<string | null>(null);
+  useEffect(() => {
+    if (!hits.length) return;
+    let isStopped = false;
+    let timer: NodeJS.Timeout | undefined;
+    async function check() {
+      const current = await ask<Current | null>("current").catch(() => undefined);
+      if (isStopped) return;
+      const isPlaying = current?.state === "playing" || current?.state === "loading";
+      setId(isPlaying ? current.track.id : null);
+      // Without an answer Sonora is closed, so the next search is soon enough.
+      if (current !== undefined) timer = setTimeout(check, CHECK_PLAYING);
+    }
+    check();
+    return () => {
+      isStopped = true;
+      clearTimeout(timer);
+    };
+  }, [hits]);
+  return id;
 }
 
 function useSearch(text: string) {

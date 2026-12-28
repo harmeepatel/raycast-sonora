@@ -70,7 +70,7 @@ When the commands appear in Raycast, press `Ctrl+C`. They stay installed. Then s
 - **Removing is careful.** It takes out every copy of the song, so if there's more than one, you're asked to run it again. Sonora then shows **Undo** for a few seconds.
 - **Brand-new playlists:** if Sonora hasn't saved a playlist on your computer yet, the extension can't tell whether your song is in it, and asks you to run the command again to add it.
 - **Music services:** Open Playlist works with Apple Music, Spotify, Tidal, Deezer, YouTube Music and SoundCloud. Copy Song Link works with all of those except SoundCloud. Neither works with your own files.
-- **Pictures in Search Music** come straight from the public pages of Apple Music, Spotify, Deezer, YouTube Music, Tidal and SoundCloud, without your account. Results from your own server keep an icon.
+- **Pictures in Search Music** come straight from the public pages of Apple Music, Spotify, Deezer, YouTube Music, Tidal and SoundCloud, without your account. Apple Music and Deezer also give the album, year, number of songs and explicit mark. Results from your own server keep an icon.
 - **On Windows,** Search Music stays on your last search after you queue songs and close Raycast. On a Mac it goes back to the start. There is no Linux version, because Raycast has none.
 - **Changes made in Sonora** can take up to 30 seconds to show in Raycast.
 
