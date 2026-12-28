@@ -103,6 +103,7 @@ const raycast = {
   ActionPanel: Object.assign(() => null, { Section: nothing, Submenu: nothing }),
   Alert: { ActionStyle: names },
   Icon: names,
+  Image: { Mask: names },
   Color: names,
   Keyboard: { Shortcut: { Common: names } },
   LaunchType: { UserInitiated: "userInitiated", Background: "background" },

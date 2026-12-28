@@ -1,4 +1,4 @@
-import { Action, ActionPanel, Icon, LaunchProps, List, popToRoot, showToast, Toast } from "@raycast/api";
+import { Action, ActionPanel, Icon, Image, LaunchProps, List, popToRoot, showToast, Toast } from "@raycast/api";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { findPicture, findPictures, pictureOf } from "./artwork";
 import { clock, Hit, openInSonora, performFromList, refreshSongs, search, send, showError } from "./sonora";
@@ -52,7 +52,7 @@ function Result({ hit }: { hit: Hit }) {
   return (
     <List.Item
       id={idOf(hit)}
-      icon={picture ? { source: picture, fallback: ICON[hit.kind] } : ICON[hit.kind]}
+      icon={picture ? { source: picture, fallback: ICON[hit.kind], mask: Image.Mask.RoundedRectangle } : ICON[hit.kind]}
       title={hit.title}
       subtitle={hit.by}
       accessories={[{ text: hit.duration === null ? LABEL[hit.kind] : clock(hit.duration) }]}
