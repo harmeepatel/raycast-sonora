@@ -222,6 +222,7 @@ function useQueue() {
   const latest = useRef(0);
   const failed = useRef(false);
   const waiting = useRef(false);
+  const shown = useRef<string | undefined>(undefined);
 
   const reload = useCallback(async () => {
     // An answer asked for before an edit would undo it on screen, so only the latest one counts.
@@ -231,10 +232,15 @@ function useQueue() {
       const [queue, current] = await Promise.all([ask<Queue>("queue"), ask<Current | null>("current")]);
       if (turn !== latest.current) return;
       failed.current = false;
-      setData({ queue, state: current?.state });
+      const next = { queue, state: current?.state };
+      // Most of the time nothing changed. Comparing takes far less than drawing every song again.
+      const text = JSON.stringify(next);
+      if (text !== shown.current) setData(next);
+      shown.current = text;
     } catch (error) {
       if (turn !== latest.current) return;
       setData(undefined);
+      shown.current = undefined;
       // Once is enough while Sonora stays closed.
       if (!failed.current) await showError(error);
       failed.current = true;
