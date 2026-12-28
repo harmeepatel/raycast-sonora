@@ -1,6 +1,6 @@
 import { Action, ActionPanel, Icon, List } from "@raycast/api";
 import { getDefaultId, setDefaultId } from "./default-playlist";
-import { editablePlaylists, perform, Playlist } from "./sonora";
+import { editablePlaylists, performFromList, Playlist } from "./sonora";
 import { useLoad } from "./use-load";
 
 type Data = { playlists: Playlist[]; defaultId?: string };
@@ -32,7 +32,7 @@ export default function SetDefaultPlaylist() {
                 title="Set as Default Playlist"
                 icon={Icon.Pin}
                 onAction={() =>
-                  perform(async () => {
+                  performFromList(async () => {
                     await setDefaultId(playlist.id);
                     return `${playlist.name} is now your default playlist`;
                   })

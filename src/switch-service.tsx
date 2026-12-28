@@ -1,6 +1,6 @@
 import { Action, ActionPanel, confirmAlert, Icon, List, showToast, Toast } from "@raycast/api";
 import { refreshDefaultName } from "./default-playlist";
-import { ask, performPlayback, Queue, Service, showError, switchService } from "./sonora";
+import { ask, performFromList, Queue, refreshSongs, Service, showError, switchService } from "./sonora";
 import { useLoad } from "./use-load";
 
 const NAMES: Record<string, string> = {
@@ -38,17 +38,19 @@ export default function SwitchService() {
     } catch (error) {
       return showError(error);
     }
-    await performPlayback(async () => {
-      await showToast({ style: Toast.Style.Animated, title: `Switching to ${name}` });
-      try {
-        await switchService(slug);
-      } finally {
-        // A service that can't sign in may leave Sonora on another one.
-        reload();
-      }
-      return `Switched to ${name}`;
-    });
-    await refreshDefaultName();
+    await performFromList(
+      async () => {
+        await showToast({ style: Toast.Style.Animated, title: `Switching to ${name}` });
+        try {
+          await switchService(slug);
+        } finally {
+          // A service that can't sign in may leave Sonora on another one.
+          reload();
+        }
+        return `Switched to ${name}`;
+      },
+      () => Promise.all([refreshSongs(), refreshDefaultName()]),
+    );
   }
 
   return (

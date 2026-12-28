@@ -1,6 +1,6 @@
 import { Action, ActionPanel, Icon, LaunchProps, List, showToast, Toast } from "@raycast/api";
 import { useEffect, useState } from "react";
-import { clock, Hit, openInSonora, perform, performPlayback, refreshSongs, search, send, showError } from "./sonora";
+import { clock, Hit, openInSonora, performFromList, refreshSongs, search, send, showError } from "./sonora";
 
 const ICON = { song: Icon.Music, album: Icon.Cd, artist: Icon.Person, playlist: Icon.List };
 const LABEL = { song: "Song", album: "Album", artist: "Artist", playlist: "Playlist" };
@@ -53,23 +53,32 @@ function HitActions({ hit }: { hit: Hit }) {
         title="Play"
         icon={Icon.Play}
         onAction={() =>
-          performPlayback(async () => {
+          performFromList(async () => {
             await send("play", hit.link);
             return `Playing ${hit.title}`;
-          })
+          }, refreshSongs)
         }
       />
       <Action
         title="Play Next"
         icon={Icon.Forward}
-        onAction={() => queue("play-next", hit, `${hit.title} plays next`)}
+        onAction={() =>
+          performFromList(
+            async () => {
+              await showToast({ style: Toast.Style.Animated, title: `Queuing ${hit.title}` });
+              await send("play-next", hit.link);
+              return `${hit.title} plays next`;
+            },
+            () => refreshSongs(["next-track"]),
+          )
+        }
       />
-      <Action title="Add to Queue" icon={Icon.Plus} onAction={() => queue("add", hit, `Added ${hit.title} to queue`)} />
+      <Action title="Add to Queue" icon={Icon.Plus} onAction={() => addToQueue(hit)} />
       <Action
         title="Open in Sonora"
         icon={Icon.AppWindow}
         onAction={() =>
-          perform(async () => {
+          performFromList(async () => {
             await openInSonora(hit.link);
             return `Opened ${hit.title}`;
           })
@@ -81,12 +90,12 @@ function HitActions({ hit }: { hit: Hit }) {
 }
 
 /** Leaves the window open, so several things can be queued in a row. */
-async function queue(command: "play-next" | "add", hit: Hit, done: string) {
+async function addToQueue(hit: Hit) {
   const toast = await showToast({ style: Toast.Style.Animated, title: `Queuing ${hit.title}` });
   try {
-    await send(command, hit.link);
+    await send("add", hit.link);
     toast.style = Toast.Style.Success;
-    toast.title = done;
+    toast.title = `Added ${hit.title} to queue`;
     await refreshSongs(["next-track"]);
   } catch (error) {
     await showError(error);

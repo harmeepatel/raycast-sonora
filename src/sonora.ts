@@ -247,6 +247,9 @@ async function sendToPlaylist(playlist: Playlist, song: Current) {
   return "sent";
 }
 
+/** Has Raycast go back to its main search as it closes, so a list isn't still there the next time it opens. */
+const GO_BACK = { popToRootType: PopToRootType.Immediate };
+
 /** A song that was sent to a playlist, and where Sonora's log ended before that. */
 export type Sent = { playlist: Playlist; song: Current; start: number };
 
@@ -268,7 +271,7 @@ function warnFromBackground(sent: Sent) {
 
 /**
  * Adds the song and says so at once, then warns if the service turns it down. From a list, Raycast also goes back to its
- * main search, so the list isn't still there the next time it opens.
+ * main search.
  */
 export async function addToPlaylist(playlist: Playlist, song: Current, { fromList = false } = {}) {
   const start = logEnd();
@@ -288,7 +291,7 @@ export async function addToPlaylist(playlist: Playlist, song: Current, { fromLis
       result === "sent"
         ? `Sent ${songName(song)} to ${playlist.name}`
         : `${songName(song)} is already in ${playlist.name}`,
-      canGoBack ? { popToRootType: PopToRootType.Immediate } : undefined,
+      canGoBack ? GO_BACK : undefined,
     );
   } catch (error) {
     await showError(error);
@@ -354,4 +357,20 @@ export async function perform(action: () => Promise<string>) {
   } catch (error) {
     await showError(error);
   }
+}
+
+/**
+ * Like `perform`, for a list that's done after the action: Raycast goes back to its main search. If the action fails, the
+ * list stays, to try again. `update` brings what other commands show up to date.
+ */
+export async function performFromList(action: () => Promise<string>, update?: () => Promise<unknown>) {
+  let message: string | undefined;
+  try {
+    message = await action();
+  } catch (error) {
+    await showError(error);
+  }
+  // Going back ends this command, so the update has to come first.
+  await update?.();
+  if (message !== undefined) await showHUD(message, GO_BACK);
 }

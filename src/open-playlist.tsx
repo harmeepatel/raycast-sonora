@@ -1,5 +1,5 @@
 import { Action, ActionPanel, Icon, List } from "@raycast/api";
-import { ask, listPlaylists, openInSonora, perform, performPlayback, Playlist, send } from "./sonora";
+import { ask, listPlaylists, openInSonora, performFromList, Playlist, refreshSongs, send } from "./sonora";
 import { useLoad } from "./use-load";
 
 async function load() {
@@ -46,17 +46,17 @@ export default function OpenPlaylist() {
                 title="Play"
                 icon={Icon.Play}
                 onAction={() =>
-                  performPlayback(async () => {
+                  performFromList(async () => {
                     await send("play", linkTo(playlist, data.provider));
                     return `Playing ${playlist.name}`;
-                  })
+                  }, refreshSongs)
                 }
               />
               <Action
                 title="Open in Sonora"
                 icon={Icon.AppWindow}
                 onAction={() =>
-                  perform(async () => {
+                  performFromList(async () => {
                     await openInSonora(linkTo(playlist, data.provider));
                     return `Opened ${playlist.name}`;
                   })

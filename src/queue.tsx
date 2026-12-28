@@ -4,7 +4,7 @@ import {
   ask,
   clock,
   Current,
-  performPlayback,
+  performFromList,
   Queue,
   QUEUE_LIMIT,
   QueueEntry,
@@ -75,12 +75,12 @@ export default function QueueView() {
           title="Play Now"
           icon={Icon.Play}
           onAction={() =>
-            performPlayback(async () => {
+            performFromList(async () => {
               // Also for the first song: if it's no longer up next, this fails instead of playing another one.
               await editRow("move", uid, "0");
               await send("next");
               return `Playing ${track.title}`;
-            })
+            }, refreshSongs)
           }
         />
         {index > 0 && <Action title="Play Next" icon={Icon.Forward} onAction={() => moveTo(0)} />}
