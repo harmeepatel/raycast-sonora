@@ -1,5 +1,6 @@
 import { Action, ActionPanel, Alert, confirmAlert, Icon, Keyboard, List, showToast, Toast } from "@raycast/api";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { pictureMarkdown } from "./artwork";
 import {
   ask,
   clock,
@@ -19,8 +20,6 @@ import { nextSong } from "./skip";
 
 /** How often the list catches up with Sonora while it's open. */
 const REFRESH = 2_000;
-/** The largest album art, in points, that fits above the song's details without being cut off. */
-const ART_SIZE = "180";
 
 export default function QueueView() {
   const { queue, state, isLoading, reload } = useQueue();
@@ -188,7 +187,7 @@ function Song({ id, track, tag, actions }: { id: string; track: Track; tag?: str
       accessories={tag ? [{ tag }] : []}
       detail={
         <List.Item.Detail
-          markdown={track.cover ? `![Album art](${artwork(track.cover)})` : undefined}
+          markdown={track.cover ? pictureMarkdown(track.cover, "Album art") : undefined}
           metadata={
             <List.Item.Detail.Metadata>
               <Label title="Song" text={track.title} />
@@ -202,18 +201,6 @@ function Song({ id, track, tag, actions }: { id: string; track: Track; tag?: str
       actions={actions}
     />
   );
-}
-
-/** The cover's address, with the size Raycast should draw it at. */
-function artwork(cover: string) {
-  try {
-    const url = new URL(cover);
-    url.searchParams.set("raycast-width", ART_SIZE);
-    url.searchParams.set("raycast-height", ART_SIZE);
-    return url.href.replace(/[()]/g, (bracket) => (bracket === "(" ? "%28" : "%29"));
-  } catch {
-    return cover;
-  }
 }
 
 function useQueue() {

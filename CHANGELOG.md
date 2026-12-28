@@ -2,7 +2,7 @@
 
 ## [Initial Version] - {PR_MERGE_DATE}
 
-- Search for music, then play or queue it
+- Search for music with its artwork, then play or queue it
 - See the current song right in Raycast's search
 - See, reorder and clear the queue, with album art
 - Control playback, volume, shuffle and repeat

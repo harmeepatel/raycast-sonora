@@ -1,5 +1,6 @@
 import { Action, ActionPanel, Icon, LaunchProps, List, popToRoot, showToast, Toast } from "@raycast/api";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { findPicture, findPictures, hasPictures, pictureMarkdown, pictureOf } from "./artwork";
 import { clock, Hit, openInSonora, performFromList, refreshSongs, search, send, showError } from "./sonora";
 import { stopWatching, whenClosed } from "./when-closed";
 
@@ -11,7 +12,9 @@ export default function Search({ fallbackText }: LaunchProps) {
   const [kind, setKind] = useState("all");
   const { hits, isLoading } = useSearch(query.trim());
   useEffect(() => stopWatching, []);
-  const shown = kind === "all" ? hits : hits.filter((hit) => hit.kind === kind);
+  const shown = useMemo(() => (kind === "all" ? hits : hits.filter((hit) => hit.kind === kind)), [hits, kind]);
+  const [selected, setSelected] = useState<string | null>(null);
+  usePictures(shown, selected);
 
   return (
     <List
@@ -19,6 +22,8 @@ export default function Search({ fallbackText }: LaunchProps) {
       searchText={query}
       onSearchTextChange={setQuery}
       throttle
+      isShowingDetail={shown.some((hit) => hasPictures(hit.link))}
+      onSelectionChange={setSelected}
       searchBarPlaceholder="Search songs, albums, artists and playlists"
       searchBarAccessory={
         <List.Dropdown tooltip="Show" onChange={setKind}>
@@ -35,16 +40,38 @@ export default function Search({ fallbackText }: LaunchProps) {
         title={!query.trim() ? "Search for something to play" : isLoading ? "Searching" : "Nothing found"}
       />
       {shown.map((hit) => (
-        <List.Item
-          key={`${hit.kind}-${hit.id}`}
-          icon={ICON[hit.kind]}
-          title={hit.title}
-          subtitle={hit.by}
-          accessories={[{ text: hit.duration === null ? LABEL[hit.kind] : clock(hit.duration) }]}
-          actions={<HitActions hit={hit} />}
-        />
+        <Result key={idOf(hit)} hit={hit} />
       ))}
     </List>
+  );
+}
+
+const idOf = (hit: Hit) => `${hit.kind}-${hit.id}`;
+
+function Result({ hit }: { hit: Hit }) {
+  const { Label } = List.Item.Detail.Metadata;
+  const picture = pictureOf(hit.link);
+  return (
+    <List.Item
+      id={idOf(hit)}
+      icon={picture ? { source: picture, fallback: ICON[hit.kind] } : ICON[hit.kind]}
+      title={hit.title}
+      subtitle={hit.by}
+      accessories={[{ text: hit.duration === null ? LABEL[hit.kind] : clock(hit.duration) }]}
+      detail={
+        <List.Item.Detail
+          markdown={picture ? pictureMarkdown(picture, "Artwork") : undefined}
+          metadata={
+            <List.Item.Detail.Metadata>
+              <Label title={LABEL[hit.kind]} text={hit.title} />
+              {hit.by && <Label title={hit.kind === "playlist" ? "By" : "Artist"} text={hit.by} />}
+              {hit.duration !== null && <Label title="Length" text={clock(hit.duration)} />}
+            </List.Item.Detail.Metadata>
+          }
+        />
+      }
+      actions={<HitActions hit={hit} />}
+    />
   );
 }
 
@@ -114,6 +141,31 @@ async function queue(command: "play-next" | "add", hit: Hit, done: string) {
     queuing--;
   }
   await goBackIfDone();
+}
+
+/** How often the list is redrawn while pictures come in, in milliseconds. */
+const REDRAW = 100;
+
+/** Finds the selected result's picture right away, and the others' from the top. Those come from `pictureOf`. */
+function usePictures(hits: Hit[], selected: string | null) {
+  const [, setTurn] = useState(0);
+  const timer = useRef<NodeJS.Timeout | undefined>(undefined);
+  const redraw = useCallback(() => {
+    timer.current ??= setTimeout(() => {
+      timer.current = undefined;
+      setTurn((before) => before + 1);
+    }, REDRAW);
+  }, []);
+  useEffect(() => () => clearTimeout(timer.current), []);
+
+  const links = useMemo(() => hits.map((hit) => hit.link), [hits]);
+  useEffect(() => findPictures(links, redraw), [links]);
+
+  const link = hits.find((hit) => idOf(hit) === selected)?.link;
+  useEffect(() => {
+    // Without a picture, the icon stays.
+    if (link && pictureOf(link) === undefined) findPicture(link).then(redraw, () => {});
+  }, [link]);
 }
 
 function useSearch(text: string) {
