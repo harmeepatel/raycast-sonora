@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="assets/sonora.png" width="96" alt="Sonora icon">
+<img src="media/sonora.webp" width="96" alt="Sonora icon">
 
 # Sonora for Raycast
 
@@ -16,11 +16,11 @@ Search for music, see what's playing, manage the queue, change the volume and ad
 
 **Now Playing and Queue:** both open here, with the current song, its album art and what's next.
 
-<img src="media/queue.png" width="720" alt="The queue in Raycast, with the current song and its album art above the songs that are next">
+<img src="media/queue.webp" width="720" alt="The queue in Raycast, with the current song and its album art above the songs that are next">
 
 **Volume:** the current level shows next to the command. Type a new level, or a step like `-5`.
 
-<img src="media/volume.png" width="720" alt="The Volume command in Raycast's search, showing 100% with -5 typed as the new level">
+<img src="media/volume.webp" width="720" alt="The Volume command in Raycast's search, showing 100% with -5 typed as the new level">
 
 ## Commands
 
