@@ -208,6 +208,7 @@
     "@types/react": "19.0.10",
     "eslint": "^9.0.0",
     "prettier": "^3.0.0",
+    "react-test-renderer": "19.0.0",
     "typescript": "^5.8.0"
   },
   "scripts": {
@@ -215,6 +216,7 @@
     "dev": "ray develop",
     "lint": "ray lint",
     "fix-lint": "ray lint --fix",
+    "benchmark": "node scripts/benchmark.mjs",
     "publish": "npx @raycast/api@latest publish"
   }
 }

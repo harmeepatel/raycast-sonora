@@ -112,3 +112,50 @@ To change the volume, type a level after **Volume**, such as `40`, or a step lik
 ## License
 
 [MIT](LICENSE). This is an unofficial extension, not affiliated with Sonora or Raycast. The Sonora name and icon belong to the Sonora project.
+
+## Performance
+
+Most commands show their message in about 10 ms, and every list is ready in about 20 ms.
+
+| Command                                                               | Typical  | Slowest |
+| --------------------------------------------------------------------- | -------- | ------- |
+| **Now Playing**                                                       | 8 ms     | 9 ms    |
+| **Play / Pause, Like, Shuffle, Repeat, Mute, Volume**                 | 9 ms     | 11 ms   |
+| **Next Song, Previous Song**                                          | 10 ms    | 12 ms   |
+| **Create Playlist from Current Song**                                 | 10 ms    | 10 ms   |
+| **Remove Current Song from Playlist** (213 songs)                     | 11 ms    | 16 ms   |
+| **Add Current Song to Default Playlist** (213 songs)                  | 12 ms    | 17 ms   |
+| **Search Music** (until you can type)                                 | 9 ms     | 12 ms   |
+| **Switch Music Service, Open Playlist**                               | 14–15 ms | 21 ms   |
+| **Queue** (91 songs)                                                  | 19 ms    | 26 ms   |
+| **Set Default Playlist, Add Current Song to Playlist** (47 playlists) | 20–21 ms | 29 ms   |
+
+Commands are quick because they talk straight to the running app. Reading the volume that way takes 0.3 ms, compared with 14 ms through Sonora's command line.
+
+### How it was measured
+
+- Each command ran 30 times, taking turns with the others. Typical is the median.
+- Each run was a new process, using the Node.js that comes with Raycast and the production build of the extension.
+- The clock starts when the command's code begins to load. It stops when the command asks Raycast to show its message, or when its list has finished loading.
+- Sonora was really running, but only requests that read something reached it. Requests that change something were swapped for a small read.
+- Measured on an Intel Core i9-9880H MacBook Pro with macOS 15.8.3, Sonora 0.55.2 and Node.js 22.23.5.
+
+The times don't include Raycast starting the command and drawing its window, or Sonora and your music service carrying out a change. Search results and **Copy Song Link** aren't listed because they wait for the internet, which takes a second or more.
+
+### Measure it yourself
+
+1. Download the code as described in [Install](#install), and run `npm install` in its folder.
+2. Open Sonora and play a song. You can pause it.
+3. Run:
+
+   ```bash
+   npm run benchmark
+   ```
+
+It takes about a minute and doesn't change your music, queue or playlists. To choose how often each command runs, and which of your playlists the add and remove commands use:
+
+```bash
+npm run benchmark -- 30 "My Playlist"
+```
+
+Larger playlists take longer to check for a song. The code that measures is in [scripts](scripts).
