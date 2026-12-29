@@ -1,4 +1,5 @@
 import { environment, LaunchType } from "@raycast/api";
+import { oneAtATime } from "./recent";
 import { ask, perform, send, showBesideName } from "./sonora";
 
 type Labels = { on: string; off: string };
@@ -16,8 +17,11 @@ export async function toggle(
     return;
   }
   await perform(async () => {
-    const on = !(await ask<boolean>(setting));
-    await send(setting, on ? "on" : "off");
+    const on = await oneAtATime(setting, async () => {
+      const on = !(await ask<boolean>(setting));
+      await send(setting, on ? "on" : "off");
+      return on;
+    });
     await showState(on);
     return on ? messages.on : messages.off;
   });

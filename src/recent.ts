@@ -47,6 +47,22 @@ export function claim(action: string) {
   }
 }
 
+/**
+ * For a change that depends on how it is now, like switching something on or off. Quick presses run at the same time, so
+ * each one waits for the last.
+ */
+export async function oneAtATime<T>(what: string, change: () => Promise<T>) {
+  const changing = `change ${what}`;
+  // One that was cut off never ends, so this doesn't wait forever.
+  const giveUp = Date.now() + 3_000;
+  while (!claim(changing) && Date.now() < giveUp) await new Promise((resolve) => setTimeout(resolve, 5));
+  try {
+    return await change();
+  } finally {
+    release(changing);
+  }
+}
+
 /** Whether the action was remembered less than `within` milliseconds ago. */
 export function isRemembered(action: string, within = REMEMBER_FOR) {
   try {

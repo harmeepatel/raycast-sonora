@@ -90,7 +90,7 @@ async function sonora(t, { length = 0, provider = "apple", isSaved = true } = {}
     mood: "accept",
     /** How many playlists were created. */
     created: 0,
-    settings: { mute: false, shuffle: false, like: false, repeat: "off" },
+    settings: { mute: false, shuffle: false, like: false, repeat: "off", play: true },
     /** How long a setting takes to be read, so presses at the same time all read it before any changes it. */
     readsIn: 0,
     cache,
@@ -187,15 +187,20 @@ async function sonora(t, { length = 0, provider = "apple", isSaved = true } = {}
         await sleep(it.readsIn);
         return { value: { [name]: now } };
       }
-      it.settings[name] = { on: true, off: false, toggle: !it.settings[name] }[value] ?? value;
-      if (name === "repeat") it.settings.repeat = value;
+      it.settings[name] = name === "repeat" ? value : value === "on";
+      return "done";
+    }
+    if (body.playback === "play" || body.playback === "pause") {
+      it.settings.play = body.playback === "play";
       return "done";
     }
     if (body.playback === "current-track") {
+      const state = it.settings.play ? "playing" : "paused";
+      await sleep(it.readsIn);
       return {
         value: {
           track: {
-            state: "playing",
+            state,
             track: it.current,
             provider,
             origin: { kind: "playlist", id: it.id },
@@ -779,5 +784,46 @@ suite("playlists and settings", { concurrency: 12 }, () => {
     const it = await sonora(t, { provider: "spotify" });
     it.mood = "refuse";
     assert.match(await it.press("create-playlist", "Fresh"), /⚠️ Fresh may be missing or empty/);
+  });
+
+  // Settings, pressed again before the first press is done.
+
+  for (const [command, setting, states] of [
+    ["toggle-mute", "mute", [false, true]],
+    ["toggle-shuffle", "shuffle", [false, true]],
+    ["toggle-like", "like", [false, true]],
+    ["cycle-repeat", "repeat", ["off", "all", "one"]],
+    ["play-pause", "play", [true, false]],
+  ]) {
+    test(`${command}: every one of several quick presses counts`, async (t) => {
+      const it = await sonora(t);
+      it.readsIn = 150;
+      for (const presses of [1, 2, 3, 4]) {
+        it.settings[setting] = states[0];
+        await Promise.all(Array.from({ length: presses }, () => it.press(command)));
+        assert.equal(it.settings[setting], states[presses % states.length], `${presses} presses`);
+      }
+    });
+  }
+
+  test("a press that was cut off doesn't block the next ones", async (t) => {
+    const it = await sonora(t);
+    mkdirSync(join(it.support, "recent"));
+    writeFileSync(join(it.support, "recent", Buffer.from("change mute").toString("hex")), "");
+    assert.equal(await it.press("toggle-mute"), "Muted");
+    const start = Date.now();
+    assert.equal(await it.press("toggle-mute"), "Unmuted");
+    assert.ok(Date.now() - start < 2_000, "only the first has to wait");
+  });
+
+  test("a setting's message says what it is now", async (t) => {
+    const it = await sonora(t);
+    assert.equal(await it.press("toggle-mute"), "Muted");
+    assert.equal(await it.press("toggle-mute"), "Unmuted");
+    assert.equal(await it.press("toggle-like"), "Liked");
+    assert.equal(await it.press("toggle-shuffle"), "Shuffle on");
+    assert.equal(await it.press("cycle-repeat"), "Repeat all");
+    assert.equal(await it.press("cycle-repeat"), "Repeat one");
+    assert.equal(await it.press("cycle-repeat"), "Repeat off");
   });
 });
