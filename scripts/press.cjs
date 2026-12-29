@@ -1,4 +1,4 @@
-/* Runs a command once, in a process of its own, as Raycast would. Started by test-duplicates.mjs, which makes up Sonora. */
+/* Runs a command once, in a process of its own, as Raycast would. Started by test.mjs, which makes up Sonora. */
 /* eslint-disable @typescript-eslint/no-require-imports -- it replaces modules as they load, which needs require. */
 const Module = require("node:module");
 const path = require("node:path");

@@ -11,7 +11,7 @@ import {
   Toast,
   updateCommandMetadata,
 } from "@raycast/api";
-import { claimAdd, doubtAdd, forgetAdd } from "./added";
+import { claimAdd, doubtAdd, forgetAdd, rememberRemoved } from "./added";
 import { askDirectly, change, sendDirectly } from "./direct";
 import { appAt, commandLineOf } from "./platform";
 import { collaborativePlaylists } from "./playlist-songs";
@@ -95,6 +95,9 @@ class SonoraError extends Error {
     super(message);
   }
 }
+
+/** Whether a change that failed may have been made anyway, since Sonora didn't answer. */
+export const isUnanswered = (error: unknown) => !(error instanceof SonoraError) || error.kind === "unknown";
 
 function appPath() {
   return appAt(getPreferenceValues<{ sonoraApp?: string }>().sonoraApp);
@@ -241,9 +244,8 @@ async function sendToPlaylist(playlist: Playlist, song: Current) {
     await send("playlist", "add", playlist.id, id);
     release(removeOf(playlist, id));
   } catch (error) {
-    // Without an answer, the song may be in there.
-    if (error instanceof SonoraError && error.kind !== "unknown") forgetAdded(playlist, id);
-    else doubtAdd(playlist.id, id);
+    if (isUnanswered(error)) doubtAdd(playlist.id, id);
+    else forgetAdded(playlist, id);
     throw error;
   }
   return "sent";
@@ -336,9 +338,9 @@ export async function removeFromPlaylist(playlist: Playlist, song: Current) {
   try {
     await send("playlist", "remove", playlist.id, song.track.id);
     release(addTo(playlist, song.track.id));
-    // Sonora offers to undo it, which would leave the song in there.
-    doubtAdd(playlist.id, song.track.id);
+    rememberRemoved(playlist.id, song.track.id);
   } catch (error) {
+    if (isUnanswered(error)) rememberRemoved(playlist.id, song.track.id);
     if (error instanceof SonoraError && error.message.startsWith("Nothing found")) {
       throw new SonoraError(`This song isn't in ${playlist.name}`, "refused");
     }

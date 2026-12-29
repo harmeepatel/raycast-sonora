@@ -2,14 +2,14 @@ import { environment } from "@raycast/api";
 import { mkdirSync } from "node:fs";
 import type { DatabaseSync } from "node:sqlite";
 import { join } from "node:path";
-import { isSameTrack, lookUp } from "./playlist-songs";
+import { hasSong, isSameTrack, savedCopy } from "./playlist-songs";
 import { addTimes } from "./refusal";
 import type { Track } from "./sonora";
 
 /**
  * Sonora only reads a playlist again when its page is opened, or the pointer rests on a link to it. Until then its saved
- * copy lacks the songs added since, whether that takes seconds or weeks. So added songs are remembered here until a newer
- * copy replaces the one they're missing from, however long that is.
+ * copy lacks the songs added since, and still has the ones removed, whether that takes seconds or weeks. So both are
+ * remembered here until a newer copy replaces the one that's wrong about them, however long that is.
  */
 
 /** How much newer, in milliseconds, a copy has to be: the service may take a moment to list a song it accepted. */
@@ -44,6 +44,9 @@ function change<T>(work: (memory: DatabaseSync) => T) {
       `CREATE TABLE IF NOT EXISTS added (playlist TEXT, song TEXT, title TEXT, artists TEXT, duration REAL, at INTEGER,
       sure INTEGER, PRIMARY KEY (playlist, song))`,
     );
+    memory.exec(
+      "CREATE TABLE IF NOT EXISTS removed (playlist TEXT, song TEXT, at INTEGER, PRIMARY KEY (playlist, song))",
+    );
     const result = work(memory);
     memory.exec("COMMIT");
     return result;
@@ -61,6 +64,13 @@ function insert(memory: DatabaseSync, playlist: string, { id, title, artists, du
 
 function songsOf(memory: DatabaseSync, playlist: string) {
   return memory.prepare("SELECT * FROM added WHERE playlist = ?").all(playlist) as unknown as Added[];
+}
+
+/** The ids of the songs that were removed since a copy was saved. */
+function removedSince(memory: DatabaseSync, playlist: string, savedAt: number) {
+  memory.prepare("DELETE FROM removed WHERE playlist = ? AND at <= ?").run(playlist, savedAt - SETTLED_AFTER);
+  const removed = memory.prepare("SELECT song FROM removed WHERE playlist = ?").all(playlist) as { song: string }[];
+  return removed.map(({ song }) => song);
 }
 
 const isSame = (added: Added, song: Song) =>
@@ -81,12 +91,14 @@ function hasOthers(playlistId: string, savedAt: number, ours: Added[]) {
 type Answer = "present" | "unsure" | "missing";
 
 function find(memory: DatabaseSync, provider: string | null, playlist: { id: string; name: string }, song: Song) {
-  const copy = lookUp(provider, playlist.id, song);
-  if (copy.place === "found") return "present";
-  const savedAt = copy.place === "missing" ? copy.savedAt : undefined;
+  const copy = savedCopy(provider, playlist.id);
+  const savedAt = copy?.savedAt;
+  const removed = copy ? removedSince(memory, playlist.id, copy.savedAt) : [];
+  if (copy && hasSong(copy.bytes, song, removed)) return "present";
 
   const added = songsOf(memory, playlist.id);
-  let answer: Answer = "missing";
+  // Sonora offers to undo a removal, so a song that only the copy still has may be in there.
+  let answer: Answer = copy && removed.length && hasSong(copy.bytes, song) ? "unsure" : "missing";
   for (const each of added.filter((each) => isSame(each, song))) {
     if (savedAt !== undefined && savedAt >= each.at + SETTLED_AFTER) {
       // Sonora has read the playlist since, and the song is gone.
@@ -99,7 +111,7 @@ function find(memory: DatabaseSync, provider: string | null, playlist: { id: str
     answer = "unsure";
   }
   if (answer === "unsure") return answer;
-  if (copy.place === "unsaved" && songsOf(memory, created(playlist.name)).some((each) => isSame(each, song))) {
+  if (copy === null && songsOf(memory, created(playlist.name)).some((each) => isSame(each, song))) {
     return "present";
   }
   return savedAt === undefined || hasOthers(playlist.id, savedAt, added) ? "unsure" : "missing";
@@ -142,6 +154,14 @@ export function doubtAdd(playlistId: string, songId: string) {
   attempt((memory) =>
     memory.prepare("UPDATE added SET sure = 0 WHERE playlist = ? AND song = ?").run(playlistId, songId),
   );
+}
+
+/** The song was removed, or may have been, so neither Sonora's copy nor what's remembered can be trusted about it. */
+export function rememberRemoved(playlistId: string, songId: string) {
+  attempt((memory) => {
+    memory.prepare("INSERT OR REPLACE INTO removed VALUES (?, ?, ?)").run(playlistId, songId, Date.now());
+    memory.prepare("UPDATE added SET sure = 0 WHERE playlist = ? AND song = ?").run(playlistId, songId);
+  });
 }
 
 /** Remembers the song a new playlist starts with. */

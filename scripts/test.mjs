@@ -1,5 +1,5 @@
 /**
- * Checks that a song is never added twice to a playlist: npm test
+ * Checks that a song is never added twice to a playlist, and what happens when Sonora or a service fails: npm test
  * It runs the built commands against a made-up Sonora, so your own is never reached.
  */
 import assert from "node:assert/strict";
@@ -7,6 +7,7 @@ import { execFile, execFileSync } from "node:child_process";
 import {
   mkdirSync,
   mkdtempSync,
+  existsSync,
   readdirSync,
   readFileSync,
   realpathSync,
@@ -22,6 +23,7 @@ import { after, suite, test } from "node:test";
 import { promisify } from "node:util";
 
 const run = promisify(execFile);
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const root = join(import.meta.dirname, "..");
 const SECOND = 1_000;
 const MINUTE = 60 * SECOND;
@@ -31,7 +33,10 @@ const DAY = 24 * HOUR;
 // A short path, since a socket's can't be long.
 const folder = realpathSync(mkdtempSync("/tmp/sonora-test-"));
 const build = join(folder, "build");
-execFileSync("npx", ["ray", "build", "-o", build], { cwd: root, stdio: "ignore" });
+execFileSync("npx", ["ray", "build", "-o", build], {
+  cwd: root,
+  stdio: "ignore",
+});
 after(() => rmSync(folder, { recursive: true, force: true }));
 
 const PLAYLIST = "p.test";
@@ -43,6 +48,12 @@ const song = (id, more) => ({
   duration: 169,
   ...more,
 });
+/** What Sonora tells by whether a playlist changed. */
+const version = (songs) => ({
+  track_count: songs.length,
+  modified_at: 1_798_000_000 + songs.length,
+});
+const tracksOf = (playlist) => `/me/library/playlists/${playlist}/tracks`;
 const saved = ({ id, title, artists, duration }) => ({
   id,
   name: title,
@@ -72,38 +83,69 @@ async function sonora(t, { length = 0, provider = "apple", isSaved = true } = {}
     current: song("new"),
     id: PLAYLIST,
     name: "Test",
-    /** What happens to the next songs that are added: "accept", "refuse", "silent" or "lose". */
+    /**
+     * What happens to the next change: "accept", "refuse", "silent", or "lose" its answer. Creating a playlist can also
+     * "refuse the song".
+     */
     mood: "accept",
+    /** How many playlists were created. */
+    created: 0,
+    settings: { mute: false, shuffle: false, like: false, repeat: "off" },
+    /** How long a setting takes to be read, so presses at the same time all read it before any changes it. */
+    readsIn: 0,
     cache,
     log,
     support,
     /** Its page is opened. `from` is how long ago that began. */
     read(from = 0, songs = it.songs) {
-      const value = { stamp: {}, playlist: { id: it.id, collaborative: false }, tracks: songs.map(saved) };
+      const value = {
+        stamp: version(songs),
+        playlist: { id: it.id, collaborative: false },
+        tracks: songs.map(saved),
+      };
       cache
         .prepare("INSERT OR REPLACE INTO snapshots VALUES (?, ?, ?)")
         .run(`${provider}/playlist-pages/${it.id}`, JSON.stringify(value), Date.now() - from);
     },
+    /** Looks which playlists changed, as it does when it starts. It would read those again, but that can fail. */
+    check() {
+      const rows = [
+        { id: "p.other", ...version([]) },
+        { id: it.id, ...version(it.songs) },
+      ];
+      cache
+        .prepare("INSERT OR REPLACE INTO snapshots VALUES (?, ?, ?)")
+        .run(`${provider}/playlists`, JSON.stringify({ shape: {}, total: 2, rows }), Math.floor(Date.now() / SECOND));
+    },
     add(added) {
       it.songs.push(added);
-      if (provider !== "apple") return;
-      writeFileSync(log, `${stamp()} apple: POST /me/library/playlists/${it.id}/tracks answered 204 No Content\n`, {
-        flag: "a",
-      });
+      if (provider === "apple") it.write(`apple: POST ${tracksOf(it.id)} answered 204 No Content in 506 ms`);
+    },
+    write(line) {
+      writeFileSync(log, `${stamp()} ${line}\n`, { flag: "a" });
+    },
+    /** Turns a song down, as Sonora words it. */
+    refuse(id = it.id) {
+      const why = provider === "apple" ? `apple music answered 403 Forbidden for POST ${tracksOf(id)}: no` : "no";
+      it.write(`library: cannot add track to playlist: ${why}`);
     },
     /** Lets time pass, by making everything that's saved older. */
     wait(time) {
-      cache.prepare("UPDATE snapshots SET saved_at = saved_at - ?").run(time);
-      const lines = readFileSync(log, "utf8").replace(
-        /^\[(\S+)/gm,
-        (_, at) => `[${new Date(Date.parse(at) - time).toISOString().slice(0, 19)}Z`,
-      );
-      writeFileSync(log, lines);
+      const isThere = cache.prepare("SELECT 1 FROM sqlite_master WHERE name = 'snapshots'").get();
+      if (isThere)
+        cache
+          .prepare("UPDATE snapshots SET saved_at = saved_at - iif(key LIKE '%/playlists', ?, ?)")
+          .run(time / SECOND, time);
+      for (const path of [log, `${log}.1`].filter((each) => existsSync(each))) {
+        const lines = readFileSync(path, "utf8").replace(
+          /^\[(\S+)/gm,
+          (_, at) => `[${new Date(Date.parse(at) - time).toISOString().slice(0, 19)}Z`,
+        );
+        writeFileSync(path, lines);
+      }
       const memory = new DatabaseSync(join(support, "added.sqlite"));
-      try {
-        memory.prepare("UPDATE added SET at = at - ?").run(time);
-      } catch {
-        // Nothing was added yet.
+      for (const { name } of memory.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all()) {
+        memory.prepare(`UPDATE ${name} SET at = at - ?`).run(time);
       }
       memory.close();
       try {
@@ -118,7 +160,9 @@ async function sonora(t, { length = 0, provider = "apple", isSaved = true } = {}
     },
     async press(name = "quick-add", title = "") {
       const args = [join(import.meta.dirname, "press.cjs"), build, name, it.id, support, title];
-      const { stdout } = await run(process.execPath, args, { env: { ...process.env, HOME: home, TMPDIR: home } });
+      const { stdout } = await run(process.execPath, args, {
+        env: { ...process.env, HOME: home, TMPDIR: home },
+      });
       return stdout.trim();
     },
     copies: (id = it.current.id) => it.songs.filter((each) => each.id === id).length,
@@ -129,22 +173,58 @@ async function sonora(t, { length = 0, provider = "apple", isSaved = true } = {}
     it.current = next;
     library[next.id] = next;
   };
-  const answer = (body) => {
+  const answer = async (body) => {
+    const { mute, shuffle, repeat } = typeof body.playback === "object" ? body.playback : {};
+    for (const [name, value] of Object.entries({
+      mute,
+      shuffle,
+      repeat,
+      like: body.like,
+    })) {
+      if (value === undefined) continue;
+      if (value === null) {
+        const now = it.settings[name];
+        await sleep(it.readsIn);
+        return { value: { [name]: now } };
+      }
+      it.settings[name] = { on: true, off: false, toggle: !it.settings[name] }[value] ?? value;
+      if (name === "repeat") it.settings.repeat = value;
+      return "done";
+    }
     if (body.playback === "current-track") {
       return {
-        value: { track: { state: "playing", track: it.current, provider, origin: { kind: "playlist", id: it.id } } },
+        value: {
+          track: {
+            state: "playing",
+            track: it.current,
+            provider,
+            origin: { kind: "playlist", id: it.id },
+          },
+        },
       };
     }
     if (body.provider) return { value: { provider } };
-    if (body.playlists === "list") return { value: { playlists: [{ id: it.id, name: it.name, owned: true }] } };
+    if (body.playlists === "list")
+      return {
+        value: { playlists: [{ id: it.id, name: it.name, owned: true }] },
+      };
     const { "add-tracks": add, "remove-tracks": remove, create } = body.playlists;
     if (remove) it.songs = it.songs.filter(({ id }) => !remove.tracks.includes(id));
     if (create) {
-      it.id = "p.created";
-      it.songs = create.tracks.map((id) => library[id]);
+      const why = (path) => (provider === "apple" ? `apple music answered 403 Forbidden for POST ${path}: no` : "no");
+      if (it.mood === "refuse") {
+        it.write(`library: cannot create playlist: ${why("/me/library/playlists")}`);
+      } else {
+        it.created++;
+        it.id = "p.created";
+        it.songs = [];
+        if (provider === "apple") it.write("apple: POST /me/library/playlists answered 201 Created in 375 ms");
+        if (it.mood === "refuse the song") it.write(`library: cannot create playlist: ${why(tracksOf(it.id))}`);
+        else create.tracks.forEach((id) => it.add(library[id]));
+      }
     }
     if (add && it.mood === "refuse") {
-      writeFileSync(log, `${stamp()} library: cannot add track to playlist: no\n`, { flag: "a" });
+      it.refuse();
     } else if (add && it.mood !== "silent") {
       add.tracks.forEach((id) => it.add(library[id]));
     }
@@ -152,8 +232,8 @@ async function sonora(t, { length = 0, provider = "apple", isSaved = true } = {}
   };
   const server = createServer((socket) => {
     socket.on("error", () => {});
-    socket.on("data", (line) => {
-      const body = answer(JSON.parse(line).body);
+    socket.on("data", async (line) => {
+      const body = await answer(JSON.parse(line).body);
       if (body) socket.write(`${JSON.stringify({ body })}\n`);
       else socket.destroy();
     });
@@ -164,7 +244,7 @@ async function sonora(t, { length = 0, provider = "apple", isSaved = true } = {}
     cache.close();
   });
 
-  writeFileSync(log, `${stamp()} logging: started\n`);
+  it.write("logging: sonora 0.55.2 started");
   if (isSaved) it.read();
   it.wait(HOUR);
   return it;
@@ -184,7 +264,7 @@ const GAPS = {
 };
 
 // Most of the time goes to waiting for an answer that never comes, so they run side by side.
-suite("a song is never added twice", { concurrency: 6 }, () => {
+suite("playlists and settings", { concurrency: 12 }, () => {
   for (const provider of ["apple", "spotify"]) {
     for (const [name, gap] of Object.entries(GAPS)) {
       test(`${provider}: pressed again after ${name}, without Sonora reading the playlist`, async (t) => {
@@ -379,5 +459,76 @@ suite("a song is never added twice", { concurrency: 6 }, () => {
     it.wait(HOUR);
     assert.match(await it.press(), /may already be in/);
     assert.equal(it.copies(), 1);
+  });
+
+  // Removing a song. Sonora's saved copy keeps listing it until the playlist is read again.
+
+  for (const [name, gap] of Object.entries({
+    "2 seconds": 2 * SECOND,
+    "5 minutes": 5 * MINUTE,
+    "a day": DAY,
+  })) {
+    test(`removed with the extension, then added back after ${name}`, async (t) => {
+      const it = await sonora(t);
+      it.songs = [song("old"), it.current];
+      it.read(HOUR);
+      assert.match(await it.press("remove-from-playlist"), /^Removing/);
+      assert.equal(it.copies(), 0);
+      it.wait(gap);
+      assert.match(await it.press(), /may already be in/);
+      it.wait(3 * SECOND);
+      assert.match(await it.press(), /^Sent/);
+      it.wait(gap);
+      assert.match(await it.press(), /is already in/);
+      assert.equal(it.copies(), 1);
+    });
+  }
+
+  test("removed, undone in Sonora, and only the old copy to go by", async (t) => {
+    const it = await sonora(t);
+    it.songs = [it.current];
+    it.read(HOUR);
+    await it.press("remove-from-playlist");
+    it.songs = [it.current];
+    it.wait(HOUR);
+    assert.match(await it.press(), /may already be in/);
+    assert.equal(it.copies(), 1);
+    it.read();
+    assert.match(await it.press(), /is already in/);
+  });
+
+  test("removed, and Sonora has read the playlist since", async (t) => {
+    const it = await sonora(t);
+    it.songs = [it.current];
+    it.read(HOUR);
+    await it.press("remove-from-playlist");
+    it.wait(10 * MINUTE);
+    it.read();
+    it.wait(MINUTE);
+    assert.match(await it.press(), /^Sent/);
+    assert.equal(it.copies(), 1);
+  });
+
+  test("removed one song: the others are still known, also the same one from another album", async (t) => {
+    const it = await sonora(t);
+    const other = song("other", { title: it.current.title, album: "Best Of" });
+    it.songs = [it.current, song("old"), other];
+    it.read(HOUR);
+    await it.press("remove-from-playlist");
+    it.wait(5 * MINUTE);
+    assert.match(await it.press(), /is already in/, "the one from the other album is still there");
+    it.play(song("old"));
+    assert.match(await it.press(), /is already in/);
+  });
+
+  test("removing took too long to answer, so it may be gone", async (t) => {
+    const it = await sonora(t);
+    it.songs = [it.current];
+    it.read(HOUR);
+    it.mood = "lose";
+    assert.match(await it.press("remove-from-playlist"), /Not removed/);
+    it.mood = "accept";
+    it.wait(5 * MINUTE);
+    assert.match(await it.press(), /may already be in/);
   });
 });
