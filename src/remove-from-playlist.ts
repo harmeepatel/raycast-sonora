@@ -1,10 +1,11 @@
 import { showHUD } from "@raycast/api";
-import { countCopies } from "./playlist-songs";
+import { countCopies } from "./added";
 import { claim, isConfirmed, isRemembered, release } from "./recent";
 import {
   Current,
   currentSong,
   isEditable,
+  isLocal,
   listPlaylists,
   perform,
   Playlist,
@@ -33,11 +34,15 @@ async function choose(): Promise<{ song: Current; playlist: Playlist } | string>
   const already = `Already removing ${songName(song)} from ${playlist.name}`;
   if (isRemembered(removing)) return already;
 
-  const copies = countCopies(song.provider, id, songId);
+  // Sonora never puts a file twice in a playlist on this computer.
+  const copies = isLocal(playlist) ? 1 : countCopies(song.provider, id, songId);
   // The song may have changed while the command was run over and over.
   const isSoon = isRemembered(REMOVED, CAREFUL_FOR);
   // Sonora can only remove every copy, so that takes a second run too.
-  if ((copies > 1 || isSoon) && !isConfirmed(`confirm ${removing}`)) {
+  if ((copies !== 1 || isSoon) && !isConfirmed(`confirm ${removing}`)) {
+    if (copies === undefined) {
+      return `${song.track.title} may be in ${playlist.name} more than once. Run again to remove every copy`;
+    }
     if (copies > 1) return `${song.track.title} is in ${playlist.name} ${copies} times. Run again to remove them all`;
     return `You just removed a song. Run again to remove ${song.track.title} too`;
   }

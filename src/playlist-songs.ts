@@ -137,10 +137,8 @@ export function isKnownPlaylist(provider: string, playlistId: string) {
   return query((saved) => saved.prepare(find).get(keyOf(provider, playlistId))) !== undefined;
 }
 
-/** How many times Sonora's saved copy of the playlist has exactly this song. */
-export function countCopies(provider: string | null, playlistId: string, songId: string) {
-  const copy = savedCopy(provider, playlistId)?.bytes;
-  if (!copy) return 0;
+/** How many times the copy has exactly this song. */
+export function countIn(copy: Buffer, songId: string) {
   // With its id in there at most once, there's no need to build all the songs.
   const id = JSON.stringify(songId);
   const first = copy.indexOf(id);

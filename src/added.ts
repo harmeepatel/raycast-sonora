@@ -2,7 +2,7 @@ import { environment } from "@raycast/api";
 import { mkdirSync } from "node:fs";
 import type { DatabaseSync } from "node:sqlite";
 import { join } from "node:path";
-import { hasSong, isSameTrack, savedCopy } from "./playlist-songs";
+import { countIn, hasSong, isSameTrack, savedCopy } from "./playlist-songs";
 import { addTimes } from "./refusal";
 import type { Track } from "./sonora";
 
@@ -133,6 +133,25 @@ export function claimAdd(
     insert(memory, playlist.id, song);
     return "missing";
   });
+}
+
+/** How many times the playlist has exactly this song. Nothing if that can't be told. */
+export function countCopies(provider: string | null, playlistId: string, songId: string): number | undefined {
+  try {
+    return change((memory) => {
+      const copy = savedCopy(provider, playlistId);
+      if (!copy || removedSince(memory, playlistId, copy.savedAt).includes(songId)) return undefined;
+      const count = countIn(copy.bytes, songId);
+      if (count > 1) return count;
+      const added = songsOf(memory, playlistId);
+      if (hasOthers(playlistId, copy.savedAt, added)) return undefined;
+      const isAddedSince = added.some(({ song, at }) => song === songId && at > copy.savedAt);
+      // Once in the copy or once added since. With neither, the copy is wrong about it.
+      return (count === 1) !== isAddedSince ? 1 : undefined;
+    });
+  } catch {
+    return undefined;
+  }
 }
 
 /** For when remembering isn't worth failing over. */

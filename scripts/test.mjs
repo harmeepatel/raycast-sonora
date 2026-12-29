@@ -531,4 +531,63 @@ suite("playlists and settings", { concurrency: 12 }, () => {
     it.wait(5 * MINUTE);
     assert.match(await it.press(), /may already be in/);
   });
+
+  // Sonora removes every copy of a song at once, so with more than one it takes a second run.
+
+  test("removing a song that's in there once doesn't ask", async (t) => {
+    for (const provider of ["apple", "spotify"]) {
+      const it = await sonora(t, { length: 3, provider });
+      it.songs.push(it.current);
+      it.read(HOUR);
+      assert.match(await it.press("remove-from-playlist"), /^Removing/);
+      assert.equal(it.copies(), 0);
+    }
+  });
+
+  test("removing a song that was just added doesn't ask", async (t) => {
+    const it = await sonora(t, { length: 3 });
+    await it.press();
+    it.wait(2 * MINUTE);
+    assert.match(await it.press("remove-from-playlist"), /^Removing/);
+  });
+
+  const TWICE = {
+    "and the saved copy knows": (it) => it.read(HOUR),
+    "the second from Sonora's own window": (it) => {
+      it.read(HOUR);
+      it.add(it.current);
+    },
+    "but Sonora has no saved copy": (it) => it.cache.exec("DELETE FROM snapshots"),
+    "but the saved copy can't be read": (it) => it.cache.exec("DROP TABLE snapshots"),
+    "but the saved copy has neither": (it) => it.read(HOUR, [song("old")]),
+  };
+  for (const [name, prepare] of Object.entries(TWICE)) {
+    test(`removing a song that's in there twice, ${name}`, async (t) => {
+      const it = await sonora(t);
+      it.songs = [it.current];
+      if (!name.includes("own window")) it.songs.push(it.current);
+      prepare(it);
+      assert.match(await it.press("remove-from-playlist"), /Run again to remove/);
+      assert.equal(it.copies(), 2, "nothing is removed yet");
+      it.wait(3 * SECOND);
+      assert.match(await it.press("remove-from-playlist"), /^Removing/);
+      assert.equal(it.copies(), 0);
+    });
+  }
+
+  test("removing a song that the extension added a second time, when told to", async (t) => {
+    const it = await sonora(t);
+    it.songs = [it.current];
+    it.read(HOUR);
+    await it.press("remove-from-playlist");
+    it.songs = [it.current];
+    it.wait(MINUTE);
+    await it.press();
+    it.wait(3 * SECOND);
+    assert.match(await it.press(), /^Sent/);
+    assert.equal(it.copies(), 2);
+    it.wait(MINUTE);
+    assert.match(await it.press("remove-from-playlist"), /Run again to remove/);
+    assert.equal(it.copies(), 2);
+  });
 });
