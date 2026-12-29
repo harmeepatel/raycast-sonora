@@ -810,10 +810,10 @@ suite("playlists and settings", { concurrency: 12 }, () => {
     const it = await sonora(t);
     mkdirSync(join(it.support, "recent"));
     writeFileSync(join(it.support, "recent", Buffer.from("change mute").toString("hex")), "");
-    assert.equal(await it.press("toggle-mute"), "Muted");
     const start = Date.now();
+    assert.equal(await it.press("toggle-mute"), "Muted");
+    assert.ok(Date.now() - start < 2_000, "it only waits a second");
     assert.equal(await it.press("toggle-mute"), "Unmuted");
-    assert.ok(Date.now() - start < 2_000, "only the first has to wait");
   });
 
   test("a setting's message says what it is now", async (t) => {

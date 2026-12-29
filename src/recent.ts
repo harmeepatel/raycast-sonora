@@ -53,9 +53,11 @@ export function claim(action: string) {
  */
 export async function oneAtATime<T>(what: string, change: () => Promise<T>) {
   const changing = `change ${what}`;
-  // One that was cut off never ends, so this doesn't wait forever.
-  const giveUp = Date.now() + 3_000;
-  while (!claim(changing) && Date.now() < giveUp) await new Promise((resolve) => setTimeout(resolve, 5));
+  while (!claim(changing)) {
+    // Raycast can stop a command halfway, and a change rarely takes this long.
+    if (!isRemembered(changing, 1_000)) release(changing);
+    else await new Promise((resolve) => setTimeout(resolve, 5));
+  }
   try {
     return await change();
   } finally {
