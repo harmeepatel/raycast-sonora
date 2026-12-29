@@ -31,31 +31,16 @@ function logSince(start: number) {
   return rest + readFrom(LOG, 0);
 }
 
-/** What Apple Music's answer to an added song starts with, in the log. The other services don't log theirs. */
-const accepted = (playlistId: string) => `POST /me/library/playlists/${playlistId}/tracks answered 2`;
-
-/** What a line in the log says about a song sent to the playlist. Nothing if it's about something else. */
-function answerIn(line: string, playlistId: string) {
-  if (line.includes(accepted(playlistId))) return "accepted";
-  const error = line.split("library: cannot add track to playlist: ")[1];
-  if (error === undefined) return undefined;
-  // Only Apple Music's errors say which playlist they're about.
-  const about = /\/me\/library\/playlists\/([^/\s]+)\/tracks/.exec(error)?.[1];
-  if (about && about !== playlistId) return undefined;
-  // Any other error, like no connection, can also come after the song was added.
-  return about && / answered 4\d\d /.test(error) ? "refused" : "unclear";
-}
-
 /**
- * What the service did with a song sent to a playlist. `start` is where the log ended before that. Sonora changes one
- * playlist at a time, so the first answer is this song's.
+ * The first answer that `read` finds in a line that Sonora logged since the log ended at `start`. Sonora changes one
+ * playlist at a time, so that's the answer to what was just sent.
  */
-export async function answerToAdd(playlistId: string, start: number) {
+async function firstAnswer<T>(start: number, read: (line: string) => T | undefined) {
   try {
     for (let waited = 0; waited < WAIT; waited += CHECK_EVERY) {
       // The last one may not be finished.
       for (const line of logSince(start).split("\n").slice(0, -1)) {
-        const answer = answerIn(line, playlistId);
+        const answer = read(line);
         if (answer) return answer;
       }
       await sleep(CHECK_EVERY);
@@ -65,6 +50,33 @@ export async function answerToAdd(playlistId: string, start: number) {
   }
   return "unknown";
 }
+
+/** What Apple Music's answer to an added song starts with, in the log. The other services don't log theirs. */
+const accepted = (playlistId: string) => `POST /me/library/playlists/${playlistId}/tracks answered 2`;
+
+/** What the service did with a song sent to a playlist. `start` is where the log ended before that. */
+export const answerToAdd = (playlistId: string, start: number) =>
+  firstAnswer(start, (line) => {
+    if (line.includes(accepted(playlistId))) return "accepted";
+    const error = line.split("library: cannot add track to playlist: ")[1];
+    if (error === undefined) return undefined;
+    // Only Apple Music's errors say which playlist they're about.
+    const about = /\/me\/library\/playlists\/([^/\s]+)\/tracks/.exec(error)?.[1];
+    if (about && about !== playlistId) return undefined;
+    // Any other error, like no connection, can also come after the song was added.
+    return about && / answered 4\d\d /.test(error) ? "refused" : "unclear";
+  });
+
+/** What the service did with a new playlist. `start` is where the log ended before it was sent. */
+export const answerToCreate = (start: number) =>
+  firstAnswer(start, (line) => {
+    // Its song is added last, which only Apple Music logs.
+    if (/POST \/me\/library\/playlists\/[^/\s]+\/tracks answered 2/.test(line)) return "accepted";
+    const error = line.split("library: cannot create playlist: ")[1];
+    if (error === undefined) return undefined;
+    // Any other error can also come after the playlist was created, but before its song was in there.
+    return / answered 4\d\d .* POST \/me\/library\/playlists:/.test(error) ? "refused" : "unclear";
+  });
 
 /**
  * When Apple Music accepted songs for the playlist after a time, by Sonora's log, and since when the log goes back. In

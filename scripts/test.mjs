@@ -752,4 +752,32 @@ suite("playlists and settings", { concurrency: 12 }, () => {
     assert.match(await it.press("create-playlist", "fresh"), /already have a playlist/);
     assert.equal(it.created, 1);
   });
+
+  test("creating a playlist that Apple Music turns down, then again", async (t) => {
+    const it = await sonora(t);
+    it.mood = "refuse";
+    assert.match(await it.press("create-playlist", "Fresh"), /^Creating Fresh.*\n⚠️ Fresh wasn't created$/);
+    it.mood = "accept";
+    assert.match(await it.press("create-playlist", "Fresh"), /^Creating Fresh.*$/);
+    assert.equal(it.created, 1);
+  });
+
+  test("creating a playlist that ends up without its song", async (t) => {
+    const it = await sonora(t);
+    it.mood = "refuse the song";
+    assert.match(await it.press("create-playlist", "Fresh"), /⚠️ Fresh may be missing or empty/);
+    it.mood = "accept";
+    assert.match(await it.press("create-playlist", "Fresh"), /Already creating Fresh/);
+    assert.equal(it.created, 1);
+    it.name = "Fresh";
+    it.cache.exec("DELETE FROM snapshots");
+    it.wait(HOUR);
+    assert.match(await it.press(), /may already be in/, "it isn't known to have the song");
+  });
+
+  test("creating a playlist that another service turns down", async (t) => {
+    const it = await sonora(t, { provider: "spotify" });
+    it.mood = "refuse";
+    assert.match(await it.press("create-playlist", "Fresh"), /⚠️ Fresh may be missing or empty/);
+  });
 });
