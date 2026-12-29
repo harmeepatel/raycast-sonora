@@ -57,6 +57,25 @@ export function savedCopy(provider: string | null, playlistId: string) {
   });
 }
 
+/**
+ * When Sonora last found this copy up to date, in milliseconds. Each time it starts, it checks which playlists changed, by
+ * their number of songs and date. Nothing if this one did, or that can't be told.
+ */
+export function checkedAt(provider: string, playlistId: string, copy: Buffer) {
+  const version = /^{"stamp":{"track_count":(\d+),"modified_at":(\d+)}/.exec(copy.toString("latin1", 0, 100));
+  if (!version) return undefined;
+  return query((saved) => {
+    const row = saved.prepare("SELECT value, saved_at FROM snapshots WHERE key = ?").get(`${provider}/playlists`);
+    const { rows } = JSON.parse(row?.value as string) as {
+      rows: { id: string; track_count: number; modified_at: number }[];
+    };
+    const now = rows.find(({ id }) => id === playlistId);
+    const isSame = now?.track_count === Number(version[1]) && now.modified_at === Number(version[2]);
+    // This one is saved in seconds.
+    return isSame ? (row?.saved_at as number) * 1_000 : undefined;
+  });
+}
+
 function songsIn(copy: Buffer) {
   try {
     return (JSON.parse(copy.toString()) as { tracks?: SavedSong[] }).tracks ?? [];

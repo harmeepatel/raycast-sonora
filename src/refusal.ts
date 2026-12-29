@@ -43,8 +43,11 @@ export async function answerToAdd(playlistId: string, start: number) {
   return "unknown";
 }
 
-/** When Apple Music accepted songs for the playlist after a time, by Sonora's log. In milliseconds, but whole seconds. */
-export function addTimes(playlistId: string, after: number) {
+/**
+ * When Apple Music accepted songs for the playlist after a time, by Sonora's log, and since when the log goes back. In
+ * milliseconds, but whole seconds. Without a log, that's NaN.
+ */
+export function loggedAdds(playlistId: string, after: number) {
   const read = (path: string) => {
     try {
       return readFileSync(path, "latin1");
@@ -54,7 +57,7 @@ export function addTimes(playlistId: string, after: number) {
   };
   const timeOf = (log: string, at: number) => Date.parse(/^\[([^ \]]+)/.exec(log.slice(at, at + 40))?.[1] ?? "");
   let log = read(LOG);
-  // Sonora starts a new log once it's large, and keeps the last one.
+  // Sonora starts a new log once it's large, and keeps the last one. When it starts, it only keeps its last 5 runs.
   if (!(timeOf(log, 0) <= after)) log = read(OLD_LOG) + log;
 
   const times: number[] = [];
@@ -63,5 +66,5 @@ export function addTimes(playlistId: string, after: number) {
     times.push(timeOf(log, log.lastIndexOf("\n", at) + 1));
   }
   // A page that's open is read again within the same second, so that one counts as before.
-  return times.filter((time) => time > after);
+  return { since: timeOf(log, 0), times: times.filter((time) => time > after) };
 }

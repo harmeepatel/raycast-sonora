@@ -560,6 +560,9 @@ suite("playlists and settings", { concurrency: 12 }, () => {
     "but Sonora has no saved copy": (it) => it.cache.exec("DELETE FROM snapshots"),
     "but the saved copy can't be read": (it) => it.cache.exec("DROP TABLE snapshots"),
     "but the saved copy has neither": (it) => it.read(HOUR, [song("old")]),
+    "but the saved copy has one, and Sonora's log starts later": (it) => {
+      it.read(DAY, [it.current]);
+    },
   };
   for (const [name, prepare] of Object.entries(TWICE)) {
     test(`removing a song that's in there twice, ${name}`, async (t) => {
@@ -589,5 +592,70 @@ suite("playlists and settings", { concurrency: 12 }, () => {
     it.wait(MINUTE);
     assert.match(await it.press("remove-from-playlist"), /Run again to remove/);
     assert.equal(it.copies(), 2);
+  });
+
+  // Sonora's log doesn't go back forever: it only keeps the last 5 runs.
+
+  for (const [name, roll] of Object.entries({
+    "both its logs were replaced": (it) => {
+      writeFileSync(`${it.log}.1`, "");
+      writeFileSync(it.log, "");
+      it.write("ui: hello");
+    },
+    "it dropped its oldest runs": (it) => {
+      writeFileSync(it.log, "");
+      it.write("logging: sonora 0.55.2 started");
+    },
+    "its log is gone": (it) => rmSync(it.log),
+  })) {
+    test(`added from Sonora's own window, then ${name}`, async (t) => {
+      const it = await sonora(t, { length: 3 });
+      it.add(it.current);
+      roll(it);
+      assert.match(await it.press(), /may already be in/);
+      assert.equal(it.copies(), 1);
+      // Opening the playlist settles it, also for the next songs.
+      it.write("ui: hello");
+      it.wait(MINUTE);
+      it.read();
+      it.wait(MINUTE);
+      assert.match(await it.press(), /is already in/);
+      it.play(song("next"));
+      assert.match(await it.press(), /^Sent/);
+    });
+  }
+
+  test("Sonora's log starts too late, but it has checked that the playlist didn't change", async (t) => {
+    const it = await sonora(t, { length: 3 });
+    it.wait(9 * DAY);
+    writeFileSync(it.log, "");
+    it.write("logging: sonora 0.55.2 started");
+    it.check();
+    assert.match(await it.press(), /^Sent/, "nothing was added in Sonora");
+    it.play(song("next"));
+    it.add(song("own"));
+    assert.match(await it.press(), /may already be in/, "a song was added since");
+  });
+
+  test("Sonora's log starts too late, and it found that the playlist changed", async (t) => {
+    const it = await sonora(t, { length: 3 });
+    it.wait(9 * DAY);
+    it.add(it.current);
+    writeFileSync(it.log, "");
+    it.write("logging: sonora 0.55.2 started");
+    it.check();
+    assert.match(await it.press(), /may already be in/);
+    assert.equal(it.copies(), 1);
+  });
+
+  test("Sonora's log starts too late, also after its last check", async (t) => {
+    const it = await sonora(t, { length: 3 });
+    it.check();
+    it.wait(DAY);
+    it.add(it.current);
+    writeFileSync(it.log, "");
+    it.write("logging: sonora 0.55.2 started");
+    assert.match(await it.press(), /may already be in/);
+    assert.equal(it.copies(), 1);
   });
 });

@@ -2,8 +2,8 @@ import { environment } from "@raycast/api";
 import { mkdirSync } from "node:fs";
 import type { DatabaseSync } from "node:sqlite";
 import { join } from "node:path";
-import { countIn, hasSong, isSameTrack, savedCopy } from "./playlist-songs";
-import { addTimes } from "./refusal";
+import { checkedAt, countIn, hasSong, isSameTrack, savedCopy } from "./playlist-songs";
+import { loggedAdds } from "./refusal";
 import type { Track } from "./sonora";
 
 /**
@@ -76,10 +76,16 @@ function removedSince(memory: DatabaseSync, playlist: string, savedAt: number) {
 const isSame = (added: Added, song: Song) =>
   isSameTrack({ ...added, id: added.song, artists: JSON.parse(added.artists) as string[] }, song);
 
-/** Whether Sonora added a song itself, from its own window, since it saved its copy. Only known for Apple Music. */
-function hasOthers(playlistId: string, savedAt: number, ours: Added[]) {
+type Copy = NonNullable<ReturnType<typeof savedCopy>>;
+
+/** Whether Sonora may have added a song itself, from its own window, since it saved its copy. Only known for Apple Music. */
+function hasOthers(provider: string | null, playlistId: string, copy: Copy, ours: Added[]) {
+  if (provider !== "apple") return false;
+  const { since, times } = loggedAdds(playlistId, copy.savedAt);
+  // What the log no longer has, Sonora has to have checked.
+  if (!(since <= copy.savedAt) && !(since <= (checkedAt(provider, playlistId, copy.bytes) ?? NaN))) return true;
   const unmatched = ours.map(({ at }) => at);
-  return addTimes(playlistId, savedAt).some((time) => {
+  return times.some((time) => {
     // The log only has whole seconds.
     const match = unmatched.findIndex((at) => at < time + 1_000 && time < at + SETTLED_AFTER);
     if (match < 0) return true;
@@ -114,7 +120,7 @@ function find(memory: DatabaseSync, provider: string | null, playlist: { id: str
   if (copy === null && songsOf(memory, created(playlist.name)).some((each) => isSame(each, song))) {
     return "present";
   }
-  return savedAt === undefined || hasOthers(playlist.id, savedAt, added) ? "unsure" : "missing";
+  return !copy || hasOthers(provider, playlist.id, copy, added) ? "unsure" : "missing";
 }
 
 /**
@@ -144,7 +150,7 @@ export function countCopies(provider: string | null, playlistId: string, songId:
       const count = countIn(copy.bytes, songId);
       if (count > 1) return count;
       const added = songsOf(memory, playlistId);
-      if (hasOthers(playlistId, copy.savedAt, added)) return undefined;
+      if (hasOthers(provider, playlistId, copy, added)) return undefined;
       const isAddedSince = added.some(({ song, at }) => song === songId && at > copy.savedAt);
       // Once in the copy or once added since. With neither, the copy is wrong about it.
       return (count === 1) !== isAddedSince ? 1 : undefined;
