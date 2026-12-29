@@ -60,21 +60,42 @@ function songsIn(copy: Buffer) {
   }
 }
 
+/** What comes before the songs in a saved copy. */
+const TRACKS = '"tracks":[';
+
 /** Matches exactly this text in a pattern. */
 const literal = (text: string) => text.replace(/[\\^$.*+?()[\]{}|/]/g, "\\$&");
 
-/** Whether the copy has the song. It can hold thousands, so its text is searched before building all of them. */
+/** Whether the copy has the song. It can hold thousands, so only those with its id or title are built. */
 function hasSong(copy: Buffer, song: Track & { id: string }) {
   const id = JSON.stringify(song.id);
   const title = JSON.stringify(song.title);
   // One byte per character is the quickest to make and search. It garbles accents, but the same way on both sides.
-  const text = copy.toString("latin1");
-  if (text.includes(Buffer.from(`{"id":${id},"name":${title}`).toString("latin1"))) return true;
+  const bytes = copy.toString("latin1");
+  if (bytes.includes(Buffer.from(`{"id":${id},"name":${title}`).toString("latin1"))) return true;
 
   // Upper and lower case of accented letters only match in the real text.
   const isPlain = /^[ -~]*$/.test(title);
-  const either = new RegExp(`${literal(id)}|${literal(title)}`, "iu");
-  return either.test(isPlain ? text : copy.toString()) && songsIn(copy).some((saved) => isSameSong(saved, song));
+  const text = isPlain ? bytes : copy.toString();
+  const songs = text.indexOf(TRACKS);
+  // Another version of Sonora may save songs in another way.
+  const isKnownFormat = /^(\]|\{"id":(null|"[^"]*"),"name":)/.test(text.slice(songs + TRACKS.length, songs + 1_000));
+  if (!isKnownFormat) return songsIn(copy).some((saved) => isSameSong(saved, song));
+
+  // Quotes inside a title are escaped, so these only match where a song starts.
+  const start = new RegExp(`\\{"id":(?:${literal(id)},|(?:null|"[^"]*"),"name":${literal(title)})`, "giu");
+  start.lastIndex = songs;
+  try {
+    for (let match = start.exec(text); match; match = start.exec(text)) {
+      const next = text.indexOf('},{"id":', match.index);
+      const found = text.slice(match.index, next < 0 ? text.lastIndexOf("]") : next + 1);
+      const saved = isPlain ? Buffer.from(found, "latin1").toString() : found;
+      if (isSameSong(JSON.parse(saved) as SavedSong, song)) return true;
+    }
+    return false;
+  } catch {
+    return songsIn(copy).some((saved) => isSameSong(saved, song));
+  }
 }
 
 /** The same, for two songs that aren't from a saved copy. */
