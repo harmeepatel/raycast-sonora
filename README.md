@@ -114,7 +114,7 @@ To check that a song is never added twice to a playlist, run `npm test`. It uses
 ## Battery
 
 > [!NOTE]
-> To show the current song, volume and more in Raycast's search, this extension checks Sonora every 30 seconds, even while Raycast is closed. That uses about 1 second of processor time a minute, which may cost around 4 minutes of battery per charge on a 2018 MacBook Pro. **_This is only an estimate_**, worked out from processor use. It wasn't measured on battery, and your computer will differ.
+> To show the current song, volume and more in Raycast's search, this extension checks Sonora every 30 seconds, even while Raycast is closed. That uses about 2% of the battery, or around 5–7 minutes per charge, on a 2018 MacBook Pro. **_This is only an estimate_**, from a 20-minute test on battery with the Mac nearly idle. Your computer will differ.
 
 - **What you do through the extension** shows right away.
 - **What changes in Sonora itself,** such as the next song starting, can take up to 30 seconds to show.
