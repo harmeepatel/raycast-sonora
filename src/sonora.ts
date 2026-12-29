@@ -231,8 +231,11 @@ const addTo = (playlist: Playlist, songId: string) => `add ${playlist.id} ${song
 /** What removing a song is remembered as. */
 export const removeOf = (playlist: Playlist, songId: string) => `remove ${playlist.id} ${songId}`;
 
+/** A song that was sent to a playlist, and where Sonora's log ended before that, if there is one. */
+export type Sent = { playlist: Playlist; song: Current; start: number | undefined };
+
 /** Sends the song to the playlist, unless it's already there or that needs confirming. */
-async function sendToPlaylist(playlist: Playlist, song: Current) {
+async function sendToPlaylist(playlist: Playlist, song: Current): Promise<Sent | "present" | "unsure"> {
   const id = playlistSongId(song);
   if (!canHold(playlist, song)) {
     const reason = isFile(id) ? "Your own files can't go in" : "Only your own files can go in";
@@ -240,6 +243,7 @@ async function sendToPlaylist(playlist: Playlist, song: Current) {
   }
   const place = placeFor(playlist, song, id);
   if (place !== "missing") return place;
+  const start = logEnd();
   try {
     await send("playlist", "add", playlist.id, id);
     release(removeOf(playlist, id));
@@ -248,7 +252,7 @@ async function sendToPlaylist(playlist: Playlist, song: Current) {
     else forgetAdded(playlist, id);
     throw error;
   }
-  return "sent";
+  return { playlist, song, start };
 }
 
 /** Whether the playlist has the song, which Sonora would add again. If it's "missing", it's remembered as added. */
@@ -277,19 +281,22 @@ function forgetAdded(playlist: Playlist, songId: string) {
 /** Has Raycast go back to its main search as it closes, so a list isn't still there the next time it opens. */
 const GO_BACK = { popToRootType: PopToRootType.Immediate };
 
-/** A song that was sent to a playlist, and where Sonora's log ended before that. */
-export type Sent = { playlist: Playlist; song: Current; start: number };
-
 /** Warns if the service turns the song down: Sonora doesn't wait for its answer. */
 export async function warnIfRefused({ playlist, song, start }: Sent) {
+  if (start === undefined) return;
   const answer = await answerToAdd(playlist.id, start);
   const id = playlistSongId(song);
-  // Only Apple Music's answer is logged. For the others, no refusal in time counts as accepted.
-  if (answer === "unknown" && song.provider === "apple") doubtAdd(playlist.id, id);
-  if (answer !== "refused") return;
-  // So it can be tried again right away.
-  forgetAdded(playlist, id);
-  await showHUD(`⚠️ ${songName(song)} wasn't added to ${playlist.name}`);
+  // Sonora never adds a file twice to a playlist on this computer, so there it's always fine to try again.
+  if (answer === "refused" || (answer === "unclear" && isLocal(playlist))) {
+    forgetAdded(playlist, id);
+    await showHUD(`⚠️ ${songName(song)} wasn't added to ${playlist.name}`);
+  } else if (answer === "unclear") {
+    doubtAdd(playlist.id, id);
+    await showHUD(`⚠️ ${songName(song)} may not have been added to ${playlist.name}. Open it in Sonora to check`);
+  } else if (answer === "unknown" && song.provider === "apple") {
+    // Only Apple Music's answer is always logged. For the others, no error in time counts as accepted.
+    doubtAdd(playlist.id, id);
+  }
 }
 
 /** Has another command do that, in the background. False if it's disabled. */
@@ -305,7 +312,6 @@ function warnFromBackground(sent: Sent) {
  * main search.
  */
 export async function addToPlaylist(playlist: Playlist, song: Current, { fromList = false } = {}) {
-  const start = logEnd();
   let sent: Sent | undefined;
   try {
     const result = await sendToPlaylist(playlist, song);
@@ -316,14 +322,14 @@ export async function addToPlaylist(playlist: Playlist, song: Current, { fromLis
       );
       return;
     }
-    if (result === "sent" && start !== undefined) sent = { playlist, song, start };
+    if (result !== "present" && result.start !== undefined) sent = result;
     // Going back ends this command, and the warning with it, so that has to come from elsewhere.
     const canGoBack = fromList && (!sent || (await warnFromBackground(sent)));
     if (canGoBack) sent = undefined;
     await showHUD(
-      result === "sent"
-        ? `Sent ${songName(song)} to ${playlist.name}`
-        : `${songName(song)} is already in ${playlist.name}`,
+      result === "present"
+        ? `${songName(song)} is already in ${playlist.name}`
+        : `Sent ${songName(song)} to ${playlist.name}`,
       canGoBack ? GO_BACK : undefined,
     );
   } catch (error) {

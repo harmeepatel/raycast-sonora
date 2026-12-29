@@ -658,4 +658,82 @@ suite("playlists and settings", { concurrency: 12 }, () => {
     assert.match(await it.press(), /may already be in/);
     assert.equal(it.copies(), 1);
   });
+
+  // Sonora's log also tells about other songs, and not always which.
+
+  test("another playlist's refusal isn't this song's", async (t) => {
+    const it = await sonora(t, { length: 3 });
+    it.mood = "silent";
+    const pressed = it.press();
+    await sleep(1_500);
+    it.refuse("p.other");
+    it.write("library: cannot add track to playlist while another change is running");
+    await sleep(500);
+    it.add(it.current);
+    it.refuse();
+    assert.doesNotMatch(await pressed, /added to/, "accepted, and what comes after is about another song");
+    it.wait(HOUR);
+    assert.match(await it.press(), /is already in/);
+    assert.equal(it.copies(), 1);
+  });
+
+  test("a refusal that doesn't say which song it's about", async (t) => {
+    const it = await sonora(t, { length: 3, provider: "spotify" });
+    const pressed = it.press();
+    await sleep(1_500);
+    it.refuse();
+    assert.match(await pressed, /may not have been added/);
+    it.wait(HOUR);
+    assert.match(await it.press(), /may already be in/);
+    assert.equal(it.copies(), 1);
+  });
+
+  test("Apple Music fails halfway, so the song may be in there", async (t) => {
+    const it = await sonora(t, { length: 3 });
+    it.mood = "silent";
+    const pressed = it.press();
+    await sleep(1_500);
+    it.write(`library: cannot add track to playlist: cannot reach apple music at ${tracksOf(it.id)}: timed out`);
+    assert.match(await pressed, /may not have been added/);
+    assert.match(await it.press(), /may already be in/);
+  });
+
+  test("refused just as Sonora starts a new log", async (t) => {
+    const it = await sonora(t, { length: 3 });
+    it.mood = "silent";
+    const pressed = it.press();
+    await sleep(1_500);
+    it.refuse();
+    writeFileSync(`${it.log}.1`, readFileSync(it.log));
+    writeFileSync(it.log, "");
+    it.write("ui: hello");
+    assert.match(await pressed, /wasn't added/);
+  });
+
+  test("a file that can't be added to a playlist on this computer can be tried again", async (t) => {
+    const it = await sonora(t);
+    it.id = "local-playlist:1";
+    it.play(song("local:/a.mp3"));
+    it.mood = "silent";
+    const pressed = it.press();
+    await sleep(1_500);
+    it.write("library: cannot add track to playlist: disk full");
+    assert.match(await pressed, /wasn't added/);
+    it.mood = "accept";
+    assert.match(await it.press(), /^Sent/);
+  });
+
+  test("a line of the log that isn't finished yet", async (t) => {
+    const it = await sonora(t, { length: 3 });
+    it.mood = "silent";
+    const pressed = it.press();
+    await sleep(1_500);
+    writeFileSync(it.log, `[2026-01-01T00:00:00Z WARN x] library: cannot add track to playlist: apple mu`, {
+      flag: "a",
+    });
+    await sleep(500);
+    const rest = `sic answered 403 Forbidden for POST ${tracksOf(it.id)}: no\n`;
+    writeFileSync(it.log, rest, { flag: "a" });
+    assert.match(await pressed, /wasn't added/);
+  });
 });
