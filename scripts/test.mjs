@@ -736,4 +736,20 @@ suite("playlists and settings", { concurrency: 12 }, () => {
     writeFileSync(it.log, rest, { flag: "a" });
     assert.match(await pressed, /wasn't added/);
   });
+
+  // Creating a playlist.
+
+  test("creating a playlist whose answer is lost, then again", async (t) => {
+    const it = await sonora(t);
+    it.mood = "lose";
+    assert.match(await it.press("create-playlist", "Fresh"), /closed before answering/);
+    it.mood = "accept";
+    assert.match(await it.press("create-playlist", "Fresh"), /Already creating Fresh/);
+    assert.equal(it.created, 1);
+    // By now it's in the list, if it was created.
+    it.name = "Fresh";
+    it.wait(MINUTE);
+    assert.match(await it.press("create-playlist", "fresh"), /already have a playlist/);
+    assert.equal(it.created, 1);
+  });
 });
