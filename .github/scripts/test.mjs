@@ -98,7 +98,8 @@ async function sonora(t, { length = 0, provider = "apple", isSaved = true, isOpe
     mood: "accept",
     /** How many playlists were created. */
     created: 0,
-    settings: { mute: false, shuffle: false, like: false, repeat: "off", play: true },
+    settings: { mute: false, shuffle: false, like: false, repeat: "off", play: true, volume: 50 },
+    queue: { previous: [], current: null, upcoming: [] },
     /** How long a setting takes to be read, so presses at the same time all read it before any changes it. */
     readsIn: 0,
     cache,
@@ -173,6 +174,14 @@ async function sonora(t, { length = 0, provider = "apple", isSaved = true, isOpe
       });
       return stdout.trim();
     },
+    /** Runs a command, in the background by default, and gives what it did. Starting those in `refused` fails. */
+    async refresh(name, refused = [], launchType = "background") {
+      const args = [join(import.meta.dirname, "press.cjs"), build, name, it.id, support];
+      const { stdout } = await run(process.execPath, args, {
+        env: { ...process.env, HOME: home, TMPDIR: home, REFUSED: refused.join(), LAUNCH_TYPE: launchType },
+      });
+      return stdout.trim().split("\n");
+    },
     /** Opens a list, and gives what it says each time it has loaded. */
     async *view(name) {
       const args = [join(import.meta.dirname, "view.cjs"), build, name, socketPath, support];
@@ -192,11 +201,12 @@ async function sonora(t, { length = 0, provider = "apple", isSaved = true, isOpe
     library[next.id] = next;
   };
   const answer = async (body) => {
-    const { mute, shuffle, repeat } = typeof body.playback === "object" ? body.playback : {};
+    const { mute, shuffle, repeat, volume } = typeof body.playback === "object" ? body.playback : {};
     for (const [name, value] of Object.entries({
       mute,
       shuffle,
       repeat,
+      volume,
       like: body.like,
     })) {
       if (value === undefined) continue;
@@ -212,6 +222,8 @@ async function sonora(t, { length = 0, provider = "apple", isSaved = true, isOpe
       it.settings.play = body.playback === "play";
       return "done";
     }
+    // Only the order of the songs matters where these are used, and the test sets that.
+    if (body.playback === "next") return "done";
     if (body.playback === "current-track") {
       const state = it.settings.play ? "playing" : "paused";
       await sleep(it.readsIn);
@@ -222,12 +234,15 @@ async function sonora(t, { length = 0, provider = "apple", isSaved = true, isOpe
             track: it.current,
             provider,
             origin: { kind: "playlist", id: it.id },
+            volume: it.settings.volume,
+            shuffle: it.settings.shuffle,
+            liked: it.settings.like,
           },
         },
       };
     }
     if (body.provider) return { value: { provider } };
-    if (body.queue) return { value: { queue: { previous: [], current: null, upcoming: [] } } };
+    if (body.queue) return { value: { queue: it.queue } };
     if (body.playlists === "list")
       return {
         value: { playlists: [{ id: it.id, name: it.name, owned: true }] },
@@ -433,8 +448,10 @@ suite("playlists and settings", { concurrency: 12 }, () => {
   test("a second run confirms, and only once", async (t) => {
     const it = await sonora(t, { length: 3, isSaved: false });
     assert.match(await it.press(), /may already be in/);
+    // On a busy Mac, starting the next press alone can take the second that counts as right away.
+    it.wait(-5 * SECOND);
     assert.match(await it.press(), /may already be in/, "right away doesn't count");
-    it.wait(3 * SECOND);
+    it.wait(8 * SECOND);
     assert.match(await it.press(), /^Sent/);
     it.wait(HOUR);
     assert.match(await it.press(), /is already in/);
@@ -887,5 +904,106 @@ suite("playlists and settings", { concurrency: 12 }, () => {
     assert.equal(await it.press("cycle-repeat"), "Repeat all");
     assert.equal(await it.press("cycle-repeat"), "Repeat one");
     assert.equal(await it.press("cycle-repeat"), "Repeat off");
+  });
+
+  // What the commands show next to their names. Now Playing starts the ones whose text is out of date.
+
+  const SHOWING = ["next-track", "previous-track", "toggle-like", "toggle-shuffle", "toggle-mute", "volume"];
+  const started = (did) => did.filter((each) => each.startsWith("starts ")).map((each) => each.slice(7));
+  /** Now Playing's 30-second run, with the commands it starts. */
+  const tick = async (it, refused) => {
+    const names = started(await it.refresh("now-playing", refused));
+    const shown = await Promise.all(names.map((name) => it.refresh(name)));
+    return Object.fromEntries(names.map((name, index) => [name, shown[index].join()]));
+  };
+  const queued = (...ids) => ids.map((id) => ({ track: song(id), kind: "context", uid: id }));
+  const playing = async (t) => {
+    const it = await sonora(t);
+    it.queue = { previous: queued("a"), current: queued("b")[0], upcoming: queued("c", "d") };
+    return it;
+  };
+
+  test("a text that couldn't be updated is tried again until it is", async (t) => {
+    const it = await playing(t);
+    assert.deepEqual(await tick(it, SHOWING), {});
+    assert.deepEqual(await tick(it, ["next-track"]), {
+      "previous-track": "shows Song a – One, Two · Sonora",
+      "toggle-like": "shows Not Liked · Sonora",
+      "toggle-shuffle": "shows Off · Sonora",
+      "toggle-mute": "shows Off · Sonora",
+      volume: "shows 50% · Sonora",
+    });
+    assert.deepEqual(await tick(it), { "next-track": "shows Song c – One, Two · Sonora" });
+    assert.deepEqual(await tick(it), {});
+  });
+
+  test("a command that starts but ends before its text is updated is started again", async (t) => {
+    const it = await playing(t);
+    await tick(it);
+    it.settings.mute = true;
+    assert.deepEqual(started(await it.refresh("now-playing")), ["toggle-mute"]);
+    assert.deepEqual(await tick(it), { "toggle-mute": "shows On · Sonora" });
+    assert.deepEqual(await tick(it), {});
+  });
+
+  test("five songs in a row: only the songs next to Next and Previous are updated, and each is right", async (t) => {
+    const it = await playing(t);
+    await tick(it);
+    const ids = ["b", "c", "d", "e", "f", "g", "h"];
+    for (let at = 1; at <= 5; at++) {
+      it.queue = {
+        previous: queued(...ids.slice(0, at)),
+        current: queued(ids[at])[0],
+        upcoming: queued(...ids.slice(at + 1)),
+      };
+      assert.deepEqual(await tick(it), {
+        "next-track": `shows Song ${ids[at + 1]} – One, Two · Sonora`,
+        "previous-track": `shows Song ${ids[at - 1]} – One, Two · Sonora`,
+      });
+      assert.deepEqual(await tick(it), {});
+    }
+  });
+
+  test("a press updates its own text, so it isn't started again for that", async (t) => {
+    const it = await playing(t);
+    await tick(it);
+    for (const [command, setting] of [
+      ["toggle-mute", "mute"],
+      ["toggle-shuffle", "shuffle"],
+      ["toggle-like", "like"],
+    ]) {
+      await it.press(command);
+      assert.equal(it.settings[setting], true);
+      assert.deepEqual(await tick(it), {}, command);
+    }
+  });
+
+  test("the texts are cleared once when Sonora is closed, and come back once", async (t) => {
+    const it = await sonora(t, { isOpen: false });
+    it.queue = { previous: [], current: queued("b")[0], upcoming: queued("c") };
+    const cleared = Object.fromEntries(SHOWING.map((name) => [name, "shows null"]));
+    assert.deepEqual(await tick(it), cleared);
+    assert.deepEqual(await tick(it), {});
+    await it.open();
+    const back = await tick(it);
+    assert.equal(back["next-track"], "shows Song c – One, Two · Sonora");
+    assert.equal(back.volume, "shows 50% · Sonora");
+    assert.deepEqual(await tick(it), {});
+  });
+
+  test("a skip starts each command only once, also with Now Playing turned off", async (t) => {
+    const it = await playing(t);
+    assert.deepEqual(started(await it.refresh("next-track", [], "userInitiated")), ["now-playing"]);
+    assert.deepEqual(started(await it.refresh("next-track", ["now-playing"], "userInitiated")), [
+      "previous-track",
+      "toggle-like",
+    ]);
+  });
+
+  test("a background run never changes anything", async (t) => {
+    const it = await playing(t);
+    const before = JSON.stringify([it.settings, it.queue, it.songs]);
+    for (const name of [...SHOWING, "now-playing", "quick-add"]) await it.refresh(name);
+    assert.equal(JSON.stringify([it.settings, it.queue, it.songs]), before);
   });
 });

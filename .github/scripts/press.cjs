@@ -4,18 +4,24 @@ const Module = require("node:module");
 const path = require("node:path");
 
 const [, , build, name, playlistId, supportPath, title] = process.argv;
+/** Set to print what it does. Starting any of these other commands then fails. */
+const refused = process.env.REFUSED?.split(",");
 const names = new Proxy({}, { get: (_, key) => key });
 const raycast = {
   LaunchType: { UserInitiated: "userInitiated", Background: "background" },
   PopToRootType: names,
   Toast: { Style: names },
   LocalStorage: { getItem: async () => playlistId },
-  environment: { launchType: "userInitiated", supportPath },
+  environment: { launchType: process.env.LAUNCH_TYPE ?? "userInitiated", commandName: name, supportPath },
   // Nothing is there, so the real Sonora is never reached.
   getPreferenceValues: () => ({ sonoraApp: path.join(supportPath, "Sonora.app") }),
-  updateCommandMetadata: async () => {},
+  updateCommandMetadata: async ({ subtitle }) => refused && console.log(`shows ${subtitle}`),
   showHUD: async (message) => console.log(message),
-  launchCommand: async () => {},
+  launchCommand: async (other) => {
+    if (!refused) return;
+    if (refused.includes(other.name)) throw new Error(`No enabled command '${other.name}' found`);
+    console.log(`starts ${other.name}`);
+  },
 };
 
 const utils = { showFailureToast: async (_, { title }) => console.log(title) };

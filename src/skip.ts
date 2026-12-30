@@ -1,25 +1,6 @@
 import { environment, LaunchType } from "@raycast/api";
-import { ask, Current, performPlayback, Queue, QUEUE_LIMIT, send, showBesideName, songName } from "./sonora";
-
-/** The name of the song a skip would play. */
-export async function targetName(direction: "next" | "previous", queue: Queue) {
-  const target = direction === "next" ? (queue.upcoming[0] ?? (await startOver(queue))) : queue.previous.at(-1);
-  return target && songName(target);
-}
-
-/** Shows that name next to the command's. */
-async function showTarget(direction: "next" | "previous") {
-  await showBesideName(await targetName(direction, await ask<Queue>("queue")));
-}
-
-/** The song that follows the last one when the whole queue repeats. */
-async function startOver({ previous, current }: Queue) {
-  // Sonora only lists the latest songs played, so with that many the first one may be missing.
-  if (!current?.uid || previous.length >= QUEUE_LIMIT) return undefined;
-  const repeat = await ask<Current["repeat"]>("repeat");
-  // Shuffled too: that only reorders the songs after the first.
-  return repeat === "all" ? (previous[0] ?? current) : undefined;
-}
+import { ask, Current, perform, Queue, refreshSongs, send, showBesideName } from "./sonora";
+import { TEXTS } from "./texts";
 
 /**
  * The songs around the current one, to tell whether a skip goes anywhere: Sonora reports success either way. Nothing if
@@ -58,14 +39,10 @@ async function previousSong() {
 
 /** Skips to another song, or in the background only shows which one that would be. */
 export async function skip(direction: "next" | "previous") {
-  const show = () => showTarget(direction).catch(() => showBesideName());
   // A refresh must never skip.
-  if (environment.launchType === LaunchType.Background) return show();
-
-  await performPlayback(direction === "next" ? nextSong : previousSong, [
-    "now-playing",
-    direction === "next" ? "previous-track" : "next-track",
-    "toggle-like",
-  ]);
-  await show();
+  const isRefresh = environment.launchType === LaunchType.Background;
+  if (!isRefresh) await perform(direction === "next" ? nextSong : previousSong);
+  await showBesideName(TEXTS[`${direction}-track`]);
+  if (isRefresh) return;
+  await refreshSongs(["now-playing", direction === "next" ? "previous-track" : "next-track", "toggle-like"]);
 }

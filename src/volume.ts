@@ -1,12 +1,6 @@
 import { environment, launchCommand, LaunchProps, LaunchType } from "@raycast/api";
-import { ask, perform, send, showBesideName } from "./sonora";
-
-/** Shows the level next to the command's name in Raycast. */
-async function showLevel() {
-  const level = `${await ask<number>("volume")}%`;
-  await showBesideName(level);
-  return level;
-}
+import { perform, send, showBesideName } from "./sonora";
+import { TEXTS } from "./texts";
 
 /** Reads "50", "50%", "+5" or "-5". */
 function parse(text: string) {
@@ -17,14 +11,14 @@ function parse(text: string) {
 
 export default async function Volume({ arguments: { level } }: LaunchProps<{ arguments: Arguments.Volume }>) {
   if (environment.launchType === LaunchType.Background) {
-    // Sonora may be closed, which isn't worth a message here.
-    await showLevel().catch(() => showBesideName());
+    await showBesideName(TEXTS.volume);
     return;
   }
   await perform(async () => {
     if (level?.trim()) await send("volume", parse(level));
-    return `Volume ${await showLevel()}`;
+    return `Volume ${await TEXTS.volume()}`;
   });
+  await showBesideName(TEXTS.volume);
   // Setting a level also unmutes, which Toggle Mute shows. It fails if that command is disabled.
   await launchCommand({ name: "toggle-mute", type: LaunchType.Background }).catch(() => {});
 }

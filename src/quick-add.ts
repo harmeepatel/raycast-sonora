@@ -15,10 +15,9 @@ import {
   warnIfRefused,
 } from "./sonora";
 
-/** Shows the playlist's name next to the command. */
-async function showDefault() {
+async function defaultName() {
   const [id, playlists] = await Promise.all([getDefaultId(), listPlaylists()]);
-  await showBesideName(playlists.find((each) => each.id === id)?.name);
+  return playlists.find((each) => each.id === id)?.name;
 }
 
 export default async function AddToDefaultPlaylist({
@@ -27,8 +26,7 @@ export default async function AddToDefaultPlaylist({
   if (environment.launchType === LaunchType.Background) {
     // Add Current Song to Playlist closes before the service answers.
     if (launchContext?.sent) return await warnIfRefused(launchContext.sent);
-    // Sonora may be closed, which isn't worth a message here.
-    await showDefault().catch(() => showBesideName());
+    await showBesideName(defaultName);
     return;
   }
   try {
@@ -46,7 +44,7 @@ export default async function AddToDefaultPlaylist({
     }
     if (!(await isEditable(playlist))) throw new Error(`You can't add songs to ${playlist.name}`);
     await addToPlaylist(playlist, song);
-    await showBesideName(playlist.name);
+    await showBesideName(async () => playlist.name);
   } catch (error) {
     await showError(error);
   }

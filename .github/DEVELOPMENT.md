@@ -14,6 +14,9 @@ npm install && npm run dev
 
 When the commands appear in Raycast, press `Ctrl+C`. They stay installed.
 
+> [!WARNING]
+> Always install with `npm run dev`. `npm run build` replaces the installed files too, but Raycast doesn't find out. After a change to `package.json`, such as another `author`, it can then refuse to let one command start another, and the texts next to them stay old.
+
 ## Test it
 
 ```bash

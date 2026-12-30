@@ -1,5 +1,8 @@
 import { execFile } from "node:child_process";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import {
+  environment,
   getPreferenceValues,
   launchCommand,
   LaunchType,
@@ -13,7 +16,7 @@ import { claimAdd, doubtAdd, forgetAdd, rememberRemoved } from "./added";
 import { askDirectly, change, sendDirectly } from "./direct";
 import { appAt, commandLineOf } from "./platform";
 import { collaborativePlaylists } from "./playlist-songs";
-import { claim, isConfirmed, release } from "./recent";
+import { claim, isConfirmed, oneAtATime, release } from "./recent";
 import { answerToAdd, logEnd } from "./refusal";
 
 export type Track = {
@@ -368,21 +371,56 @@ export async function showError(error: unknown) {
   await showFailureToast(error, { title: messageOf(error), message: "", primaryAction: fixFor(error) });
 }
 
+/** Where the text next to each command's name is kept, since Raycast can't tell. */
+const shown = () => join(environment.supportPath, "shown");
+
 /**
- * Shows text next to the running command's name in Raycast, or only the extension's name without any. Raycast replaces
- * that name with the text, so it's put back at the end.
+ * Shows what `read` gives next to the running command's name in Raycast, or only the extension's name without any.
+ * Raycast replaces that name with the text, so it's put back at the end. False if it couldn't be read, such as when
+ * Sonora is closed.
  */
-export function showBesideName(text?: string) {
-  return updateCommandMetadata({ subtitle: text ? `${text} · Sonora` : null });
+export function showBesideName(read: () => Promise<string | undefined>) {
+  // Of two runs at the same time, the last one to show its text must also be the last one that read it.
+  return oneAtATime(`show ${environment.commandName}`, async () => {
+    let isRead = true;
+    const text = await read().catch(() => void (isRead = false));
+    await updateCommandMetadata({ subtitle: text ? `${text} · Sonora` : null });
+    // Only now, so that a text Raycast didn't take is tried again.
+    try {
+      mkdirSync(shown(), { recursive: true });
+      writeFileSync(join(shown(), environment.commandName), text ?? "");
+    } catch {
+      // It's then shown again by the next refresh.
+    }
+    return isRead;
+  });
+}
+
+/** Whether that's the text next to this command's name. */
+export function isShown(command: string, text = "") {
+  try {
+    return readFileSync(join(shown(), command), "utf8") === text;
+  } catch {
+    return false;
+  }
 }
 
 /** The commands that show a song, or something about it, next to their name. */
 export const SONG_COMMANDS = ["now-playing", "next-track", "previous-track", "toggle-like"] as const;
 export type SongCommand = (typeof SONG_COMMANDS)[number];
 
-/** Updates what these commands show next to their name. It fails for one that is disabled. */
+/** Has a command update its text. False if Raycast refuses to start it, because it's disabled. */
+function refresh(name: SongCommand) {
+  return launchCommand({ name, type: LaunchType.Background }).then(
+    () => true,
+    () => false,
+  );
+}
+
+/** Updates what these commands show next to their name. Now Playing starts the others itself, if they're out of date. */
 export async function refreshSongs(names: readonly SongCommand[] = SONG_COMMANDS) {
-  await Promise.all(names.map((name) => launchCommand({ name, type: LaunchType.Background }).catch(() => {})));
+  if (names.includes("now-playing") && (await refresh("now-playing"))) return;
+  await Promise.all(names.filter((name) => name !== "now-playing").map(refresh));
 }
 
 /** Like `perform`, for actions that change what's playing. */

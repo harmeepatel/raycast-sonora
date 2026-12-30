@@ -50,25 +50,29 @@ Module._load = (id, ...rest) => MODULES[id] ?? load(id, ...rest);
 const command = require(path.join(build, `${name}.js`)).default;
 const view = renderer.create(React.createElement(command, { fallbackText: "a song" }));
 
-/** What's in the list once it has loaded. */
-async function loaded() {
+/** What's in the list once it has loaded, as JSON, and is something else than `before`. */
+async function loaded(before) {
   for (;;) {
     await new Promise((resolve) => setTimeout(resolve, 20));
+    // On a busy Mac, React may not have drawn anything yet.
+    if (!view.toJSON()) continue;
     const [list] = view.root.findAllByType("list");
     if (!list || list.props.isLoading) continue;
     const titles = (type) => view.root.findAllByType(type).map(({ props }) => props.title);
-    return { empty: titles("empty")[0], actions: titles("action"), items: titles("item") };
+    const now = JSON.stringify({ empty: titles("empty")[0], actions: titles("action"), items: titles("item") });
+    if (now !== before) return now;
   }
 }
 
 (async () => {
-  console.log(JSON.stringify(await loaded()));
+  const failed = await loaded();
+  console.log(failed);
   // Until the test opens its made-up Sonora.
   while (!existsSync(socket)) await new Promise((resolve) => setTimeout(resolve, 20));
   view.root
     .findAllByType("action")
     .find(({ props }) => props.title === "Try Again")
     .props.onAction();
-  console.log(JSON.stringify(await loaded()));
+  console.log(await loaded(failed));
   process.exit(0);
 })();
