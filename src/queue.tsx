@@ -157,7 +157,7 @@ export default function QueueView() {
             key={entry.uid ?? index}
             id={entry.uid ?? `${index}`}
             track={entry.track}
-            tag={entry.kind === "queued" ? "Queued" : entry.kind === "suggested" ? "Suggested" : undefined}
+            kind={entry.kind}
             actions={upcomingActions(entry, index)}
           />
         ))}
@@ -176,7 +176,16 @@ async function editRow(...args: ["move", uid: string, gap: string] | ["remove", 
   }
 }
 
-function Song({ id, track, tag, actions }: { id: string; track: Track; tag?: string; actions?: React.ReactNode }) {
+/** Icons, since the list is too narrow for words next to a song's name. */
+const MARKS = {
+  context: [],
+  queued: [{ icon: Icon.PlusCircle, tooltip: "Queued" }],
+  suggested: [{ icon: Icon.Stars, tooltip: "Suggested" }],
+};
+
+type SongProps = { id: string; track: Track; kind?: QueueEntry["kind"]; actions?: React.ReactNode };
+
+function Song({ id, track, kind = "context", actions }: SongProps) {
   const { Label } = List.Item.Detail.Metadata;
   return (
     <List.Item
@@ -185,7 +194,7 @@ function Song({ id, track, tag, actions }: { id: string; track: Track; tag?: str
       title={track.title}
       subtitle={track.artists.join(", ")}
       keywords={[...track.artists, track.album]}
-      accessories={tag ? [{ tag }] : []}
+      accessories={MARKS[kind]}
       detail={
         <List.Item.Detail
           markdown={track.cover ? `![Album art](${artwork(track.cover)})` : undefined}
