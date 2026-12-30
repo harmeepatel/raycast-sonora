@@ -1,0 +1,11 @@
+{
+  "private": true,
+  "scripts": {
+    "test": "node --test test.mjs",
+    "benchmark": "node benchmark.mjs"
+  },
+  "devDependencies": {
+    "react": "19.3.1",
+    "react-test-renderer": "19.3.1"
+  }
+}

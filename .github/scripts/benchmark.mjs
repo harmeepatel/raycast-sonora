@@ -11,7 +11,7 @@ import { join } from "node:path";
 import { promisify } from "node:util";
 
 const run = promisify(execFile);
-const root = join(import.meta.dirname, "..");
+const root = join(import.meta.dirname, "../..");
 const SONORA = "/Applications/Sonora.app/Contents/MacOS/sonora";
 /** Waits for an answer from the internet, so its time says little about the extension. */
 const ONLINE = ["copy-link"];
@@ -99,7 +99,7 @@ for (let round = 1; round <= RUNS; round++) {
     const support = join(folder, "support");
     rmSync(support, { recursive: true, force: true });
     mkdirSync(support);
-    const script = join(root, "scripts/benchmark-command.cjs");
+    const script = join(import.meta.dirname, "benchmark-command.cjs");
     const { stdout } = await run(node, ["--no-warnings", script, build, name, mode, playlist.id, support], {
       timeout: 20_000,
     });

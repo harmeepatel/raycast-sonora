@@ -96,7 +96,14 @@ const List = (props) => {
 const Detail = Object.assign(container, { Metadata: Object.assign(container, { Label: nothing }) });
 const Item = Object.assign(() => React.createElement("item"), { Detail });
 const Dropdown = Object.assign(nothing, { Item: nothing, Section: nothing });
-Object.assign(List, { Item, Section: container, EmptyView: nothing, Dropdown });
+/** Says why, when a list couldn't load. */
+const EmptyView = ({ icon, title }) => {
+  React.useEffect(() => {
+    if (icon === "ExclamationMark") finish(title, true);
+  });
+  return null;
+};
+Object.assign(List, { Item, Section: container, EmptyView, Dropdown });
 const raycast = {
   List,
   Action: Object.assign(() => null, { Style: names, CopyToClipboard: nothing, OpenInBrowser: nothing }),
@@ -114,7 +121,7 @@ const raycast = {
   getPreferenceValues: () => ({}),
   updateCommandMetadata: async () => {},
   showHUD: async (message) => finish(message),
-  showToast: async ({ style, title }) => style !== "animated" && finish(title, style === "failure"),
+  showToast: async ({ style, title }) => style !== "animated" && finish(title),
   launchCommand: async ({ name: other, type }) => type === "userInitiated" && finish(`opens ${other}`),
   open: async () => finish("opens"),
   confirmAlert: async () => false,
@@ -125,6 +132,7 @@ const raycast = {
 const load = Module._load;
 Module._load = function (id, parent, ...rest) {
   if (id === "@raycast/api") return raycast;
+  if (id === "@raycast/utils") return { showFailureToast: async (_, { title }) => finish(title, true) };
   if (id === "react") return React;
   if (id === "react/jsx-runtime") return jsxRuntime;
   const loaded = load.call(this, id, parent, ...rest);

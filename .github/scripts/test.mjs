@@ -1,9 +1,10 @@
 /**
  * Checks that a song is never added twice to a playlist, and what happens when Sonora or a service fails: npm test
- * It runs the built commands against a made-up Sonora, so your own is never reached.
+ * It runs the built commands against a made-up Sonora, so your own is never reached. Only on a Mac: on Windows, Sonora
+ * always listens at the same place, so there a made-up one can't take its place.
  */
 import assert from "node:assert/strict";
-import { execFile, execFileSync } from "node:child_process";
+import { execFile, execFileSync, spawn } from "node:child_process";
 import {
   mkdirSync,
   mkdtempSync,
@@ -18,13 +19,19 @@ import {
 } from "node:fs";
 import { createServer } from "node:net";
 import { join } from "node:path";
+import { createInterface } from "node:readline";
 import { DatabaseSync } from "node:sqlite";
 import { after, suite, test } from "node:test";
 import { promisify } from "node:util";
 
+if (process.platform !== "darwin") {
+  console.error("These tests only run on a Mac.");
+  process.exit(1);
+}
+
 const run = promisify(execFile);
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
-const root = join(import.meta.dirname, "..");
+const root = join(import.meta.dirname, "../..");
 const SECOND = 1_000;
 const MINUTE = 60 * SECOND;
 const HOUR = 60 * MINUTE;
@@ -66,13 +73,14 @@ const saved = ({ id, title, artists, duration }) => ({
 let count = 0;
 
 /** A made-up Sonora with one playlist. Like the real one, it only saves its copy when it reads the playlist. */
-async function sonora(t, { length = 0, provider = "apple", isSaved = true } = {}) {
+async function sonora(t, { length = 0, provider = "apple", isSaved = true, isOpen = true } = {}) {
   const home = join(folder, String(++count));
   const data = join(home, "Library", "Caches", "sonora");
   const support = join(home, "support");
   mkdirSync(data, { recursive: true });
   mkdirSync(support);
   const log = join(data, "sonora.log");
+  const socketPath = join(home, "sonora.sock");
   const cache = new DatabaseSync(join(data, "cache.sqlite"));
   cache.exec("PRAGMA journal_mode = WAL");
   cache.exec("CREATE TABLE snapshots (key TEXT PRIMARY KEY, value TEXT NOT NULL, saved_at INTEGER NOT NULL)");
@@ -165,6 +173,16 @@ async function sonora(t, { length = 0, provider = "apple", isSaved = true } = {}
       });
       return stdout.trim();
     },
+    /** Opens a list, and gives what it says each time it has loaded. */
+    async *view(name) {
+      const args = [join(import.meta.dirname, "view.cjs"), build, name, socketPath, support];
+      const child = spawn(process.execPath, args, {
+        env: { ...process.env, HOME: home, TMPDIR: home },
+        stdio: ["ignore", "pipe", "inherit"],
+      });
+      t.after(() => child.kill());
+      for await (const line of createInterface(child.stdout)) yield JSON.parse(line);
+    },
     copies: (id = it.current.id) => it.songs.filter((each) => each.id === id).length,
   };
 
@@ -209,6 +227,7 @@ async function sonora(t, { length = 0, provider = "apple", isSaved = true } = {}
       };
     }
     if (body.provider) return { value: { provider } };
+    if (body.queue) return { value: { queue: { previous: [], current: null, upcoming: [] } } };
     if (body.playlists === "list")
       return {
         value: { playlists: [{ id: it.id, name: it.name, owned: true }] },
@@ -243,7 +262,8 @@ async function sonora(t, { length = 0, provider = "apple", isSaved = true } = {}
       else socket.destroy();
     });
   });
-  await new Promise((resolve) => server.listen(join(home, "sonora.sock"), resolve));
+  it.open = () => new Promise((resolve) => server.listen(socketPath, resolve));
+  if (isOpen) await it.open();
   t.after(() => {
     server.close();
     cache.close();
@@ -296,6 +316,33 @@ suite("playlists and settings", { concurrency: 12 }, () => {
       assert.equal(it.copies(), 1);
     });
   }
+
+  for (const [name, after] of Object.entries({
+    "open-playlist": { items: ["Test"] },
+    "set-default-playlist": { items: ["Test"] },
+    "add-to-playlist": { items: ["Test"] },
+    queue: { empty: "Nothing in the queue", items: [] },
+  })) {
+    test(`${name}: says why it couldn't load, then tries again`, async (t) => {
+      const it = await sonora(t, { isOpen: false });
+      const view = it.view(name);
+      assert.deepEqual((await view.next()).value, {
+        empty: "Sonora isn't installed there",
+        actions: ["Set Sonora's Location", "Try Again"],
+        items: [],
+      });
+      await it.open();
+      const { empty, items } = (await view.next()).value;
+      assert.deepEqual(items, after.items);
+      if (after.empty) assert.equal(empty, after.empty);
+    });
+  }
+
+  test("search: says why it failed, instead of that nothing was found", async (t) => {
+    const it = await sonora(t);
+    const { value } = await it.view("search").next();
+    assert.equal(value.empty, "Sonora isn't installed there");
+  });
 
   test("several songs one after another, then all of them again", async (t) => {
     const it = await sonora(t, { length: 3 });
@@ -814,6 +861,21 @@ suite("playlists and settings", { concurrency: 12 }, () => {
     assert.equal(await it.press("toggle-mute"), "Muted");
     assert.ok(Date.now() - start < 2_000, "it only waits a second");
     assert.equal(await it.press("toggle-mute"), "Unmuted");
+  });
+
+  test("after a press that was cut off, every one of several quick ones still counts", async (t) => {
+    const it = await sonora(t);
+    const recent = join(it.support, "recent");
+    mkdirSync(recent);
+    for (let round = 0; round < 5; round++) {
+      const cutOff = join(recent, Buffer.from("change mute").toString("hex"));
+      writeFileSync(cutOff, "");
+      const before = Date.now() / SECOND - 5;
+      utimesSync(cutOff, before, before);
+      it.settings.mute = false;
+      await Promise.all(Array.from({ length: 5 }, () => it.press("toggle-mute")));
+      assert.equal(it.settings.mute, true);
+    }
   });
 
   test("a setting's message says what it is now", async (t) => {

@@ -15,10 +15,12 @@ const raycast = {
   getPreferenceValues: () => ({ sonoraApp: path.join(supportPath, "Sonora.app") }),
   updateCommandMetadata: async () => {},
   showHUD: async (message) => console.log(message),
-  showToast: async ({ title }) => console.log(title),
   launchCommand: async () => {},
 };
 
+const utils = { showFailureToast: async (_, { title }) => console.log(title) };
+const MODULES = { "@raycast/api": raycast, "@raycast/utils": utils };
+
 const load = Module._load;
-Module._load = (id, ...rest) => (id === "@raycast/api" ? raycast : load(id, ...rest));
+Module._load = (id, ...rest) => MODULES[id] ?? load(id, ...rest);
 require(path.join(build, `${name}.js`)).default({ arguments: { name: title } });
