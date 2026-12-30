@@ -35,9 +35,9 @@ function logSince(start: number) {
  * The first answer that `read` finds in a line that Sonora logged since the log ended at `start`. Sonora changes one
  * playlist at a time, so that's the answer to what was just sent.
  */
-async function firstAnswer<T>(start: number, read: (line: string) => T | undefined) {
+async function firstAnswer<T>(start: number, read: (line: string) => T | undefined, wait = WAIT) {
   try {
-    for (let waited = 0; waited < WAIT; waited += CHECK_EVERY) {
+    for (let waited = 0; waited < wait; waited += CHECK_EVERY) {
       // The last one may not be finished.
       for (const line of logSince(start).split("\n").slice(0, -1)) {
         const answer = read(line);
@@ -77,6 +77,24 @@ export const answerToCreate = (start: number) =>
     // Any other error can also come after the playlist was created, but before its song was in there.
     return / answered 4\d\d .* POST \/me\/library\/playlists:/.test(error) ? "refused" : "unclear";
   });
+
+/** How long a list waits before it says that a playlist plays. The answer usually takes less than a second. */
+const PLAY_WAIT = 2_000;
+
+/**
+ * Whether Apple Music has songs for a playlist that was just sent to play. `start` is where the log ended before that.
+ * It has no page of songs for an empty playlist.
+ */
+export const answerToPlay = (playlistId: string, start: number) =>
+  firstAnswer(
+    start,
+    (line) => {
+      const status = line.split(`/playlists/${playlistId}/tracks answered `)[1];
+      if (status === undefined || !line.includes(" GET ")) return undefined;
+      return status.startsWith("404 ") ? "empty" : "answered";
+    },
+    PLAY_WAIT,
+  );
 
 /**
  * When Apple Music accepted songs for the playlist after a time, by Sonora's log, and since when the log goes back. In

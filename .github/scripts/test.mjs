@@ -189,11 +189,11 @@ async function sonora(t, { length = 0, provider = "apple", isSaved = true, isOpe
       const { stdout } = await run(process.execPath, args, { env, timeout: 30_000 });
       return stdout.trim().split("\n");
     },
-    /** Opens a list, and gives what it says each time it has loaded. */
-    async *view(name) {
+    /** Opens a list, and gives what it says each time it has loaded, or what pressing an action on its first item does. */
+    async *view(name, press = "") {
       const args = [join(import.meta.dirname, "view.cjs"), build, name, socketPath, support];
       const child = spawn(process.execPath, args, {
-        env: { ...process.env, HOME: home, TMPDIR: home },
+        env: { ...process.env, HOME: home, TMPDIR: home, PRESS: press },
         stdio: ["ignore", "pipe", "inherit"],
       });
       t.after(() => child.kill());
@@ -357,6 +357,37 @@ suite("playlists and settings", { concurrency: 12 }, () => {
       const { empty, items } = (await view.next()).value;
       assert.deepEqual(items, after.items);
       if (after.empty) assert.equal(empty, after.empty);
+    });
+  }
+
+  // Sonora says yes to playing any playlist, before it asks the service for its songs.
+  for (const [what, provider, line, expected] of [
+    [
+      "an empty playlist",
+      "apple",
+      `GET ${tracksOf(PLAYLIST)} answered 404 Not Found in 423 ms`,
+      /^toast: .* no songs .* Test/,
+    ],
+    ["a playlist", "apple", `GET ${tracksOf(PLAYLIST)} answered 200 OK in 371 ms`, /^Playing Test$/],
+    [
+      "a playlist while another is empty",
+      "apple",
+      `GET ${tracksOf("p.other")} answered 404 Not Found in 9 ms`,
+      /^Playing Test$/,
+    ],
+    ["a playlist without an answer", "apple", "nothing to see", /^Playing Test$/],
+    ["a playlist of a service that logs nothing", "spotify", "nothing to see", /^Playing Test$/],
+  ]) {
+    test(`plays ${what}`, async (t) => {
+      const it = await sonora(t, { provider });
+      // Playing a link goes through Sonora's command line.
+      const app = join(it.support, "Sonora.app", "Contents", "MacOS");
+      mkdirSync(app, { recursive: true });
+      const says = `[2026-12-30T14:57:27Z DEBUG apple::client] apple: ${line}`;
+      writeFileSync(join(app, "sonora"), `#!/bin/sh\n(sleep 0.4; echo '${says}' >> '${it.log}') >/dev/null 2>&1 &\n`, {
+        mode: 0o755,
+      });
+      assert.match((await it.view("open-playlist", "Play").next()).value, expected);
     });
   }
 

@@ -1,5 +1,6 @@
 import { Action, ActionPanel, Icon, List } from "@raycast/api";
 import { LoadFailed } from "./load-failed";
+import { answerToPlay, logEnd } from "./refusal";
 import { ask, listPlaylists, openInSonora, performFromList, Playlist, refreshSongs, send } from "./sonora";
 import { useLoad } from "./use-load";
 
@@ -26,6 +27,17 @@ function linkTo(playlist: Playlist, provider: string | null) {
   return link(encodeURIComponent(playlist.id));
 }
 
+/** Plays it, or says so when it's empty: Sonora says yes before it knows. */
+async function play(playlist: Playlist, provider: string | null) {
+  const start = logEnd();
+  await send("play", linkTo(playlist, provider));
+  // The other services don't log their answers.
+  if (provider === "apple" && start !== undefined && (await answerToPlay(playlist.id, start)) === "empty") {
+    throw new Error(`Sonora found no songs to play in ${playlist.name}`);
+  }
+  return `Playing ${playlist.name}`;
+}
+
 export default function OpenPlaylist() {
   const { data, error, isLoading, reload } = useLoad(load);
 
@@ -50,12 +62,7 @@ export default function OpenPlaylist() {
               <Action
                 title="Play"
                 icon={Icon.Play}
-                onAction={() =>
-                  performFromList(async () => {
-                    await send("play", linkTo(playlist, data.provider));
-                    return `Playing ${playlist.name}`;
-                  }, refreshSongs)
-                }
+                onAction={() => performFromList(() => play(playlist, data.provider), refreshSongs)}
               />
               <Action
                 title="Open in Sonora"

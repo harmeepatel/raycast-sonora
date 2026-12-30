@@ -15,7 +15,7 @@ const inside = ({ children }) => children ?? null;
 
 const List = ({ isLoading, children }) => React.createElement("list", { isLoading }, children);
 List.EmptyView = ({ title, actions }) => React.createElement("empty", { title }, actions);
-List.Item = Object.assign(({ title }) => React.createElement("item", { title }), {
+List.Item = Object.assign(({ title, actions }) => React.createElement("item", { title }, actions), {
   Detail: Object.assign(nothing, { Metadata: Object.assign(nothing, { Label: nothing }) }),
 });
 List.Section = inside;
@@ -34,13 +34,15 @@ const raycast = {
   PopToRootType: names,
   Toast: { Style: names },
   LocalStorage: { getItem: async () => undefined },
+  showHUD: async (message) => console.log(JSON.stringify(message)),
+  launchCommand: async () => {},
   environment: { supportPath },
   // Nothing is there, so the real Sonora is never reached.
   getPreferenceValues: () => ({ sonoraApp: path.join(supportPath, "Sonora.app") }),
 };
 const MODULES = {
   "@raycast/api": raycast,
-  "@raycast/utils": { showFailureToast: async (_, { title }) => console.log(`toast: ${title}`) },
+  "@raycast/utils": { showFailureToast: async (_, { title }) => console.log(JSON.stringify(`toast: ${title}`)) },
   react: React,
   "react/jsx-runtime": jsxRuntime,
 };
@@ -65,6 +67,14 @@ async function loaded(before) {
 }
 
 (async () => {
+  // Presses this on the first item, and says what that shows.
+  const press = process.env.PRESS;
+  if (press) {
+    await loaded();
+    const action = view.root.findAllByType("action").find(({ props }) => props.title === press);
+    await action.props.onAction();
+    process.exit(0);
+  }
   const failed = await loaded();
   console.log(failed);
   // Until the test opens its made-up Sonora.
