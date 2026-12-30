@@ -1,5 +1,5 @@
-import { environment, launchCommand, LaunchProps, LaunchType } from "@raycast/api";
-import { perform, send, showBesideName } from "./sonora";
+import { environment, LaunchProps, LaunchType } from "@raycast/api";
+import { perform, refresh, send, showBesideName } from "./sonora";
 import { TEXTS } from "./texts";
 
 /** Reads "50", "50%", "+5" or "-5". */
@@ -19,6 +19,6 @@ export default async function Volume({ arguments: { level } }: LaunchProps<{ arg
     return `Volume ${await TEXTS.volume()}`;
   });
   await showBesideName(TEXTS.volume);
-  // Setting a level also unmutes, which Toggle Mute shows. It fails if that command is disabled.
-  await launchCommand({ name: "toggle-mute", type: LaunchType.Background }).catch(() => {});
+  // Setting a level also unmutes, which Toggle Mute shows.
+  await refresh("toggle-mute");
 }

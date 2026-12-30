@@ -1,5 +1,5 @@
 import { environment, launchCommand, LaunchType } from "@raycast/api";
-import { ask, Current, isShown, showBesideName, showError, songName } from "./sonora";
+import { ask, Current, isShown, refresh, showBesideName, showError, songName } from "./sonora";
 import { TEXTS } from "./texts";
 
 async function songNow() {
@@ -18,7 +18,7 @@ async function refreshOthers(isOpen: boolean) {
   const outdated = names.filter((name, index) => !isShown(name, texts[index]));
   // Raycast refuses to start a command that is disabled. Whatever the reason, its text stays out of date, so the next
   // refresh tries again.
-  await Promise.all(outdated.map((name) => launchCommand({ name, type: LaunchType.Background }).catch(() => {})));
+  await Promise.all(outdated.map((name) => refresh(name)));
 }
 
 export default async function NowPlaying() {

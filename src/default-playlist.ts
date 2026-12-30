@@ -1,5 +1,5 @@
-import { launchCommand, LaunchType, LocalStorage } from "@raycast/api";
-import { ask } from "./sonora";
+import { LocalStorage } from "@raycast/api";
+import { ask, refresh } from "./sonora";
 
 /** Where the default was kept when there was one for all services. */
 const SHARED_KEY = "quick-add-playlist";
@@ -20,7 +20,7 @@ export async function setDefaultId(id: string) {
   await refreshDefaultName();
 }
 
-/** Updates the name shown next to that command. It fails if the command is disabled. */
+/** Updates the name shown next to that command. */
 export function refreshDefaultName() {
-  return launchCommand({ name: "quick-add", type: LaunchType.Background }).catch(() => {});
+  return refresh("quick-add");
 }

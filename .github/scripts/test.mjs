@@ -182,6 +182,13 @@ async function sonora(t, { length = 0, provider = "apple", isSaved = true, isOpe
       });
       return stdout.trim().split("\n");
     },
+    /** Runs a command while Raycast doesn't answer when it starts another. Fails if the command never ends. */
+    async unanswered(name, launchType) {
+      const args = [join(import.meta.dirname, "press.cjs"), build, name, it.id, support];
+      const env = { ...process.env, HOME: home, TMPDIR: home, REFUSED: "", LAUNCH_TYPE: launchType, UNANSWERED: "1" };
+      const { stdout } = await run(process.execPath, args, { env, timeout: 30_000 });
+      return stdout.trim().split("\n");
+    },
     /** Opens a list, and gives what it says each time it has loaded. */
     async *view(name) {
       const args = [join(import.meta.dirname, "view.cjs"), build, name, socketPath, support];
@@ -999,6 +1006,19 @@ suite("playlists and settings", { concurrency: 12 }, () => {
       "toggle-like",
     ]);
   });
+
+  // Raycast ignores every background start of a command whose last run never ended, so its text would stay as it is.
+  for (const [name, launchType, others] of [
+    ["next-track", "userInitiated", ["now-playing"]],
+    ["toggle-mute", "userInitiated", ["volume"]],
+    ["volume", "userInitiated", ["toggle-mute"]],
+    ["now-playing", "background", SHOWING],
+  ]) {
+    test(`${name} ends when Raycast doesn't answer`, async (t) => {
+      const it = await playing(t);
+      assert.deepEqual(started(await it.unanswered(name, launchType)).sort(), [...others].sort());
+    });
+  }
 
   test("a background run never changes anything", async (t) => {
     const it = await playing(t);

@@ -5,6 +5,7 @@ import {
   environment,
   getPreferenceValues,
   launchCommand,
+  LaunchProps,
   LaunchType,
   open,
   openExtensionPreferences,
@@ -302,10 +303,7 @@ export async function warnIfRefused({ playlist, song, start }: Sent) {
 
 /** Has another command do that, in the background. False if it's disabled. */
 function warnFromBackground(sent: Sent) {
-  return launchCommand({ name: "quick-add", type: LaunchType.Background, context: { sent } }).then(
-    () => true,
-    () => false,
-  );
+  return refresh("quick-add", { sent });
 }
 
 /**
@@ -409,18 +407,33 @@ export function isShown(command: string, text = "") {
 export const SONG_COMMANDS = ["now-playing", "next-track", "previous-track", "toggle-like"] as const;
 export type SongCommand = (typeof SONG_COMMANDS)[number];
 
-/** Has a command update its text. False if Raycast refuses to start it, because it's disabled. */
-function refresh(name: SongCommand) {
-  return launchCommand({ name, type: LaunchType.Background }).then(
+/** How long Raycast gets to say that it started a command. */
+const ANSWER_LIMIT = 5_000;
+
+/**
+ * Starts a command in the background, where it updates its text. False if Raycast refuses, because it's disabled.
+ *
+ * When a command is pressed several times in a row, Raycast sometimes starts the other one but never says so. Waiting on
+ * would keep this run open forever, and until it ends, Raycast ignores every background start of this command.
+ */
+export async function refresh(name: string, context?: LaunchProps["launchContext"]) {
+  let timer: NodeJS.Timeout | undefined;
+  const noAnswer = new Promise<boolean>((resolve) => {
+    timer = setTimeout(() => resolve(true), ANSWER_LIMIT);
+  });
+  const answer = launchCommand({ name, type: LaunchType.Background, context }).then(
     () => true,
     () => false,
   );
+  const isStarted = await Promise.race([answer, noAnswer]);
+  clearTimeout(timer);
+  return isStarted;
 }
 
 /** Updates what these commands show next to their name. Now Playing starts the others itself, if they're out of date. */
 export async function refreshSongs(names: readonly SongCommand[] = SONG_COMMANDS) {
   if (names.includes("now-playing") && (await refresh("now-playing"))) return;
-  await Promise.all(names.filter((name) => name !== "now-playing").map(refresh));
+  await Promise.all(names.filter((name) => name !== "now-playing").map((name) => refresh(name)));
 }
 
 /** Like `perform`, for actions that change what's playing. */

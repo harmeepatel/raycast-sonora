@@ -6,6 +6,8 @@ const path = require("node:path");
 const [, , build, name, playlistId, supportPath, title] = process.argv;
 /** Set to print what it does. Starting any of these other commands then fails. */
 const refused = process.env.REFUSED?.split(",");
+/** Set to have Raycast start other commands without ever saying so, as it can when one is pressed several times. */
+const isUnanswered = Boolean(process.env.UNANSWERED);
 const names = new Proxy({}, { get: (_, key) => key });
 const raycast = {
   LaunchType: { UserInitiated: "userInitiated", Background: "background" },
@@ -21,6 +23,8 @@ const raycast = {
     if (!refused) return;
     if (refused.includes(other.name)) throw new Error(`No enabled command '${other.name}' found`);
     console.log(`starts ${other.name}`);
+    // The timer keeps this process running, as Raycast's does.
+    if (isUnanswered) await new Promise(() => setInterval(() => {}, 1000));
   },
 };
 
@@ -29,4 +33,5 @@ const MODULES = { "@raycast/api": raycast, "@raycast/utils": utils };
 
 const load = Module._load;
 Module._load = (id, ...rest) => MODULES[id] ?? load(id, ...rest);
-require(path.join(build, `${name}.js`)).default({ arguments: { name: title } });
+const command = require(path.join(build, `${name}.js`)).default({ arguments: { name: title } });
+if (isUnanswered) command.then(() => process.exit());
