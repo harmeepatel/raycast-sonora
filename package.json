@@ -215,6 +215,7 @@
       "title": "Sonora App",
       "description": "Where Sonora is, if it isn't in the usual place. On Windows, the path to sonora.exe",
       "type": "textfield",
+      "placeholder": "/Applications/Sonora.app",
       "required": false,
       "default": {
         "macOS": "/Applications/Sonora.app"
