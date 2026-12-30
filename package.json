@@ -4,7 +4,7 @@
   "title": "Sonora",
   "description": "Control the Sonora music player: playback, likes and playlists",
   "icon": "sonora.png",
-  "author": "your-raycast-username",
+  "author": "harmee",
   "platforms": [
     "macOS",
     "Windows"
