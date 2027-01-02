@@ -10,15 +10,6 @@ const localAppData = () => process.env.LOCALAPPDATA || join(homedir(), "AppData"
 /** Where the running app listens: a named pipe on Windows, a file on macOS. */
 export const SOCKET = isWindows ? "\\\\.\\pipe\\sonora.sock" : join(tmpdir(), "sonora.sock");
 
-const DATA = isWindows ? join(localAppData(), "sonora") : join(homedir(), "Library", "Caches", "sonora");
-
-/** Where Sonora saves the songs of each playlist. Its command line can't list them. */
-export const CACHE = join(DATA, "cache.sqlite");
-
-/** Sonora's log, the only place that tells how a playlist change ended. */
-export const LOG = join(DATA, "sonora.log");
-export const OLD_LOG = join(DATA, "sonora.log.1");
-
 /** Where Sonora is, unless the settings say otherwise. Its Windows installer can put it in either of two places. */
 function usualApp() {
   if (!isWindows) return "/Applications/Sonora.app";

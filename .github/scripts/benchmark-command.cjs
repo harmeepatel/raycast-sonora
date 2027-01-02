@@ -8,7 +8,10 @@ const React = require("react");
 const jsxRuntime = require("react/jsx-runtime");
 const renderer = require("react-test-renderer");
 
-const [, , build, name, mode, playlistId, supportPath] = process.argv;
+const [, , givenBuild, name, mode, playlistId, supportPath] = process.argv;
+// Node reports the real path of each file it loads. Through a shortcut such as /tmp, the command wouldn't be recognized
+// below, and would get the real modules, which change things in Sonora.
+const build = fs.realpathSync(givenBuild);
 
 /** The only requests that reach Sonora. Any other could change something, so it's swapped for the last one. */
 const READS = [
@@ -24,6 +27,7 @@ const READS = [
   { provider: { current: null } },
 ].map((body) => JSON.stringify(body));
 const HARMLESS = READS.at(-1);
+const isRead = (body) => READS.includes(JSON.stringify(body)) || Boolean(body.playlists?.tracks);
 
 let start;
 let swapped = 0;
@@ -48,7 +52,7 @@ function safeNet(net) {
       socket.write = (line) => {
         const { v, body } = JSON.parse(line);
         request = JSON.stringify(body);
-        if (READS.includes(request)) return write(line);
+        if (isRead(body)) return write(line);
         swapped++;
         return write(`${JSON.stringify({ v, body: JSON.parse(HARMLESS) })}\n`);
       };
@@ -116,7 +120,12 @@ const raycast = {
   LaunchType: { UserInitiated: "userInitiated", Background: "background" },
   PopToRootType: names,
   Toast: { Style: { Success: "success", Failure: "failure", Animated: "animated" } },
-  LocalStorage: { getItem: async () => playlistId, setItem: async () => {}, removeItem: async () => {} },
+  LocalStorage: {
+    getItem: async () => playlistId,
+    setItem: async () => {},
+    removeItem: async () => {},
+    allItems: async () => ({}),
+  },
   environment: { launchType: "userInitiated", supportPath },
   getPreferenceValues: () => ({}),
   updateCommandMetadata: async () => {},
@@ -125,6 +134,7 @@ const raycast = {
   launchCommand: async ({ name: other, type }) => type === "userInitiated" && finish(`opens ${other}`),
   open: async () => finish("opens"),
   confirmAlert: async () => false,
+  Clipboard: { copy: async () => {} },
   useNavigation: () => ({ push() {}, pop() {} }),
 };
 

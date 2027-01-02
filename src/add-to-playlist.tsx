@@ -2,19 +2,14 @@ import { Action, ActionPanel, Icon, List, showToast, Toast } from "@raycast/api"
 import { useState } from "react";
 import { getDefaultId, setDefaultId } from "./default-playlist";
 import { LoadFailed } from "./load-failed";
-import { addToPlaylist, canHold, Current, currentSong, editablePlaylists, Playlist, songName } from "./sonora";
+import { addFromList, canHold, Current, currentSong, listPlaylists, Playlist, songName } from "./sonora";
 import { useLoad } from "./use-load";
 
 type Data = { song: Current; playlists: Playlist[]; defaultId?: string };
 
-async function load(show: (data: Data) => void) {
-  const [song, defaultId] = await Promise.all([currentSong(), getDefaultId()]);
-  const dataWith = (playlists: Playlist[]): Data => ({
-    song,
-    playlists: playlists.filter((playlist) => canHold(playlist, song)),
-    defaultId,
-  });
-  return dataWith(await editablePlaylists((own) => show(dataWith(own))));
+async function load(): Promise<Data> {
+  const [song, playlists, defaultId] = await Promise.all([currentSong(), listPlaylists(), getDefaultId()]);
+  return { song, playlists: playlists.filter((each) => each.editable && canHold(each, song)), defaultId };
 }
 
 export default function AddToPlaylist() {
@@ -47,11 +42,7 @@ export default function AddToPlaylist() {
           accessories={playlist.id === defaultId ? [{ tag: "Default" }] : []}
           actions={
             <ActionPanel>
-              <Action
-                title="Add Song"
-                icon={Icon.Plus}
-                onAction={() => addToPlaylist(playlist, data.song, { fromList: true })}
-              />
+              <Action title="Add Song" icon={Icon.Plus} onAction={() => addFromList(playlist, data.song)} />
               <Action title="Set as Default Playlist" icon={Icon.Pin} onAction={() => setAsDefault(playlist)} />
             </ActionPanel>
           }

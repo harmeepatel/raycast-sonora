@@ -23,19 +23,19 @@ Skip a song, save it to a playlist or line up the next one, without leaving what
 
 ### Listen
 
-| Command                          | What happens                                                                                               |
-| -------------------------------- | ---------------------------------------------------------------------------------------------------------- |
-| **Search Music**                 | Find a song, album, artist or playlist, then play it, queue it or open it in Sonora                        |
-| **Now Playing**                  | Shows the song right next to its name. Press `Return` for the album art and queue                          |
-| **Queue**                        | See the next 100 songs, then jump to one, reorder them or remove some                                      |
-| **Open Playlist**                | Find one of your playlists, then play it or open it in Sonora                                              |
-| **Play / Pause**                 | Pauses the music, or picks up where you left off                                                           |
-| **Next Song**, **Previous Song** | Skip either way. Each shows the song you'll land on before you press it                                    |
-| **Volume**                       | Type `40` to set the level, or `+5` and `-5` to nudge it                                                   |
-| **Toggle Mute**                  | Silences Sonora and leaves your other sounds alone                                                         |
-| **Toggle Shuffle**               | Mixes up what's next. Run it again to turn that off                                                        |
-| **Cycle Repeat**                 | Each press moves on: repeat everything, repeat this song, or don't repeat                                  |
-| **Switch Music Service**         | Move Sonora from, say, Apple Music to Spotify. This stops the music and clears the queue, so it asks first |
+| Command                          | What happens                                                                                                            |
+| -------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| **Search Music**                 | Find a song, album, artist or playlist, then play it, queue it or open it in Sonora                                     |
+| **Now Playing**                  | Shows the song right next to its name. Press `Return` for the album art and queue                                       |
+| **Queue**                        | See the next 100 songs, then jump to one, reorder them or remove some                                                   |
+| **Open Playlist**                | Find one of your playlists, then play it or open it in Sonora                                                           |
+| **Play / Pause**                 | Pauses the music, or picks up where you left off                                                                        |
+| **Next Song**, **Previous Song** | Skip either way. Each shows the song you'll land on before you press it                                                 |
+| **Volume**                       | Type `40` to set the level, or `+5` and `-5` to nudge it                                                                |
+| **Toggle Mute**                  | Silences Sonora and leaves your other sounds alone                                                                      |
+| **Toggle Shuffle**               | Mixes up what's next. Run it again to turn that off                                                                     |
+| **Cycle Repeat**                 | Each press moves on: repeat everything, repeat this song, or don't repeat                                               |
+| **Switch Music Service**         | Move Sonora from, say, Apple Music to Spotify. This stops the music, so it asks first. Each service keeps its own queue |
 
 ### Save and share
 
@@ -53,7 +53,7 @@ Skip a song, save it to a playlist or line up the next one, without leaving what
 
 ## Set up
 
-1. Install [Sonora](https://sonorahq.org), open it and sign in to your music service.
+1. Install [Sonora](https://sonorahq.org) 1.0.0 or newer, open it and sign in to your music service.
 2. Run any of the commands above in Raycast while Sonora is open.
 3. Give the ones you use most a hotkey in Raycast Settings → Extensions → Sonora.
 
@@ -63,8 +63,9 @@ If Sonora isn't where its installer puts it, set its location in the extension's
 
 - **Sonora has to be running.** If it isn't, the message has a button that opens it.
 - **Removing is careful.** It takes out every copy of the song, so if there's more than one, you're asked to run it again. Sonora then shows **Undo** for a few seconds.
-- **When it can't tell** whether a playlist already has your song, such as a brand-new playlist or one you just changed in Sonora, it doesn't add it right away. Check in Sonora, or run the command again to add it.
-- **Music services:** Open Playlist works with Apple Music, Spotify, Tidal, Deezer, YouTube Music and SoundCloud. Copy Song Link works with all of those except SoundCloud. Neither works with your own files.
+- **When your music service doesn't confirm** that it added a song, such as when your connection drops, the song may be in the playlist anyway. Check in Sonora, or run the command again to add it.
+- **Changes from another device,** such as a song you add on your phone, count once Sonora has loaded them.
+- **Music services:** Open Playlist plays playlists from all of them, and opens the ones from Apple Music, Spotify, Tidal, Deezer, YouTube Music and SoundCloud in Sonora. Copy Song Link works with all of those except SoundCloud, and not with your own files.
 - **Pictures in Search Music** come straight from the services' own public lookups, without your account. Apple Music and Deezer also give the album, year, number of songs and explicit mark. Artists on Apple Music, and everything from Tidal or your own server, show an icon instead.
 - **On Windows,** Search Music stays on your last search after you queue songs and close Raycast. On a Mac it goes back to the start. There is no Linux version, because Raycast has none.
 

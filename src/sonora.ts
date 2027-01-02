@@ -5,20 +5,19 @@ import {
   environment,
   getPreferenceValues,
   launchCommand,
-  LaunchProps,
   LaunchType,
   open,
   openExtensionPreferences,
   PopToRootType,
   showHUD,
+  showToast,
+  Toast,
   updateCommandMetadata,
 } from "@raycast/api";
-import { claimAdd, doubtAdd, forgetAdd, rememberRemoved } from "./added";
-import { askDirectly, change, sendDirectly } from "./direct";
+import { askDirectly, change, sendDirectly, understand } from "./direct";
 import { appAt, commandLineOf } from "./platform";
-import { collaborativePlaylists } from "./playlist-songs";
 import { claim, isConfirmed, oneAtATime, release } from "./recent";
-import { answerToAdd, logEnd } from "./refusal";
+import { findSent, forgetSent, rememberSent } from "./sent";
 
 export type Track = {
   id: string | null;
@@ -29,6 +28,8 @@ export type Track = {
   cover: string | null;
   /** In seconds. */
   duration: number;
+  /** Its page at the service, if it has one. */
+  link: string | null;
 };
 
 export type Current = {
@@ -43,7 +44,14 @@ export type Current = {
   origin: { kind: string; id: string; name: string | null } | null;
 };
 
-export type Playlist = { id: string; name: string; public: boolean; owned: boolean };
+export type Playlist = {
+  id: string;
+  name: string;
+  public: boolean;
+  owned: boolean;
+  /** Whether you can change its songs. */
+  editable: boolean;
+};
 
 export type Service = {
   slug: string;
@@ -82,9 +90,6 @@ export type Hit = {
   link: string;
 };
 
-/** How many playlists to look up before letting the view do something else. */
-const AT_ONCE = 10;
-
 /** Exit code of the `sonora` command when the app isn't open. */
 const NOT_RUNNING = 3;
 
@@ -114,7 +119,8 @@ function run(args: string[], options: { signal?: AbortSignal; timeout?: number }
       if (error.code === NOT_RUNNING) return reject(new SonoraError("Sonora isn't running", "not-running"));
       const reason = error.killed ? "Sonora took too long to answer" : stderr.trim().replace(/^sonora: /, "");
       const message = reason || "Sonora refused the command";
-      const isUnanswered = error.killed || message.includes("did not answer");
+      // The service may also have made a change to a playlist that it didn't confirm.
+      const isUnanswered = error.killed || /did not answer|could not change the playlist/.test(message);
       reject(new SonoraError(message[0].toUpperCase() + message.slice(1), isUnanswered ? "unknown" : "refused"));
     });
   });
@@ -128,7 +134,7 @@ export async function send(...args: string[]): Promise<void> {
 /** For commands that answer with a value. */
 export async function ask<T>(...args: string[]): Promise<T> {
   const answer = await askDirectly(args);
-  return (answer ? answer.value : JSON.parse(await run(["--json", ...args]))) as T;
+  return answer ? (answer.value as T) : understand<T>(await run(["--json", ...args]));
 }
 
 export async function currentSong(): Promise<Current> {
@@ -144,43 +150,29 @@ export async function switchService(slug: string) {
 
 export async function search(text: string, signal: AbortSignal): Promise<Hit[]> {
   // "--" keeps a search like "-1" from being read as an option.
-  return JSON.parse(await run(["--json", "search", "-n", "100", "--", text], { signal })) as Hit[];
+  return understand<Hit[]>(await run(["--json", "search", "-n", "100", "--", text], { signal }));
 }
 
-export function listPlaylists() {
-  return ask<Playlist[]>("playlist", "list");
+/** For what Sonora tells only since 1.0.0. */
+function needNewer(value: unknown) {
+  if (value === undefined) throw new SonoraError("Update Sonora to version 1.0.0 or newer", "refused");
 }
 
-/**
- * The playlists whose songs you can change: your own, then those others let you add to. Sonora takes changes to the rest
- * too, but reports success before the service refuses them. Finding which ones are shared takes a while in a large
- * library, so `showOwn` gets your own first.
- */
-export async function editablePlaylists(showOwn: (own: Playlist[]) => void) {
-  const [playlists, service] = await Promise.all([listPlaylists(), ask<string | null>("provider")]);
-  const editable = playlists.filter(({ owned }) => owned);
-  const others = playlists.filter(({ owned }) => !owned);
-  if (!service || !others.length) return editable;
-
-  showOwn([...editable]);
-  for (let next = 0; next < others.length; next += AT_ONCE) {
-    // Lets the list appear, and react to keys, in between.
-    await new Promise(setImmediate);
-    const some = others.slice(next, next + AT_ONCE);
-    const shared = collaborativePlaylists(
-      service,
-      some.map(({ id }) => id),
-    );
-    editable.push(...some.filter(({ id }) => shared.has(id)));
-  }
-  return editable;
+/** The song's page at the service, or null without one. */
+export function linkOf({ track }: Current) {
+  needNewer(track.link);
+  return track.link;
 }
 
-/** Whether you can change the playlist's songs. */
-export async function isEditable(playlist: Playlist) {
-  if (playlist.owned) return true;
-  const service = await ask<string | null>("provider");
-  return service !== null && collaborativePlaylists(service, [playlist.id]).size > 0;
+export async function listPlaylists() {
+  const playlists = await ask<Playlist[]>("playlist", "list");
+  if (playlists.length) needNewer(playlists[0].editable);
+  return playlists;
+}
+
+/** Every song of a playlist, in order, with the changes that were just made. */
+export function songsIn(playlist: Playlist) {
+  return ask<Track[]>("playlist", "tracks", playlist.id);
 }
 
 /** 192 as "3:12", 3723 as "1:02:03". */
@@ -233,108 +225,118 @@ const addTo = (playlist: Playlist, songId: string) => `add ${playlist.id} ${song
 /** What removing a song is remembered as. */
 export const removeOf = (playlist: Playlist, songId: string) => `remove ${playlist.id} ${songId}`;
 
-/** A song that was sent to a playlist, and where Sonora's log ended before that, if there is one. */
-export type Sent = { playlist: Playlist; song: Current; start: number | undefined };
+/** Also true for the same recording from another album, which has an id of its own. */
+function isSameSong(one: Track, other: Track) {
+  if (one.id === other.id) return true;
+  const textOf = ({ title, artists }: Track) => `${title}\n${artists.join(", ")}`.toLowerCase();
+  return Boolean(one.title) && textOf(one) === textOf(other) && Math.abs(one.duration - other.duration) <= 2;
+}
 
-/** Sends the song to the playlist, unless it's already there or that needs confirming. */
-async function sendToPlaylist(playlist: Playlist, song: Current): Promise<Sent | "present" | "unsure"> {
+/**
+ * The playlist's songs, and what was sent there without being seen since. That's read first: a song that's listed after
+ * it was sent has arrived, so it's settled, and can be added again once it's removed.
+ */
+export async function look(playlist: Playlist, song: Current) {
+  let sent = await findSent(playlist.id, (each) => isSameSong(each, song.track));
+  const songs = await songsIn(playlist);
+  const isListed = songs.some((each) => isSameSong(each, song.track));
+  if (isListed && sent.length) {
+    await forgetSent(sent);
+    release(addTo(playlist, playlistSongId(song)));
+    sent = [];
+  }
+  return { songs, isListed, sent };
+}
+
+type Place = "present" | "adding" | "unsure" | "missing";
+
+/**
+ * Whether the playlist has the song, which Sonora would add again. Of several runs at the same time, only one gets
+ * "missing", and may send it.
+ */
+async function placeFor(playlist: Playlist, song: Current): Promise<Place> {
   const id = playlistSongId(song);
   if (!canHold(playlist, song)) {
     const reason = isFile(id) ? "Your own files can't go in" : "Only your own files can go in";
     throw new SonoraError(`${reason} ${playlist.name}`, "refused");
   }
-  const place = placeFor(playlist, song, id);
-  if (place !== "missing") return place;
-  const start = logEnd();
+  const adding = addTo(playlist, id);
+  // Before looking, or another run could fail in between, and this one wouldn't know that the song may be there. It's
+  // remembered for a while after the song is added too, since the service may take a moment to list it.
+  const isFirst = claim(adding);
+  let place: Place = "adding";
+  try {
+    const { isListed, sent } = await look(playlist, song);
+    if (isListed) place = "present";
+    else if (isFirst) place = sent.length && !isConfirmed(`confirm ${adding}`) ? "unsure" : "missing";
+    return place;
+  } finally {
+    if (isFirst && place !== "missing") release(adding);
+  }
+}
+
+function whyNotAdded(place: Exclude<Place, "missing">, playlist: Playlist, song: Current) {
+  if (place === "present") return `${songName(song)} is already in ${playlist.name}`;
+  if (place === "adding") return `Already adding ${songName(song)} to ${playlist.name}`;
+  return `${song.track.title} may already be in ${playlist.name}. Open it in Sonora to check, or run again to add`;
+}
+
+/** Sends the song, and waits until the service has added it. */
+async function sendAdd(playlist: Playlist, song: Current) {
+  const id = playlistSongId(song);
+  // Before it's sent, since Raycast can stop a command halfway.
+  await rememberSent(playlist.id, song.track).catch((error) => {
+    release(addTo(playlist, id));
+    throw error;
+  });
   try {
     await send("playlist", "add", playlist.id, id);
-    release(removeOf(playlist, id));
   } catch (error) {
-    if (isUnanswered(error)) doubtAdd(playlist.id, id);
-    else forgetAdded(playlist, id);
-    throw error;
+    release(addTo(playlist, id));
+    if (!isUnanswered(error)) {
+      await forgetSent(await findSent(playlist.id, (each) => each.id === id));
+      throw error;
+    }
+    throw new SonoraError(
+      `${songName(song)} may not have been added to ${playlist.name}. Open it in Sonora to check`,
+      "unknown",
+    );
   }
-  return { playlist, song, start };
-}
-
-/** Whether the playlist has the song, which Sonora would add again. If it's "missing", it's remembered as added. */
-function placeFor(playlist: Playlist, song: Current, id: string) {
-  const adding = addTo(playlist, id);
-  // Sonora never adds a file twice to a playlist on this computer.
-  if (isLocal(playlist)) return claim(adding) ? "missing" : "present";
-
-  const track = { ...song.track, id };
-  try {
-    const place = claimAdd(song.provider, playlist, track);
-    if (place !== "unsure" || !isConfirmed(`confirm ${adding}`)) return place;
-    return claimAdd(song.provider, playlist, track, true);
-  } catch {
-    // Without anywhere to remember songs, there's no telling.
-    if (!isConfirmed(`confirm ${adding}`)) return "unsure";
-    return claim(adding) ? "missing" : "present";
-  }
-}
-
-function forgetAdded(playlist: Playlist, songId: string) {
-  release(addTo(playlist, songId));
-  if (!isLocal(playlist)) forgetAdd(playlist.id, songId);
+  release(removeOf(playlist, id));
 }
 
 /** Has Raycast go back to its main search as it closes, so a list isn't still there the next time it opens. */
 const GO_BACK = { popToRootType: PopToRootType.Immediate };
 
-/** Warns if the service turns the song down: Sonora doesn't wait for its answer. */
-export async function warnIfRefused({ playlist, song, start }: Sent) {
-  if (start === undefined) return;
-  const answer = await answerToAdd(playlist.id, start);
-  const id = playlistSongId(song);
-  // Sonora never adds a file twice to a playlist on this computer, so there it's always fine to try again.
-  if (answer === "refused" || (answer === "unclear" && isLocal(playlist))) {
-    forgetAdded(playlist, id);
-    await showHUD(`⚠️ ${songName(song)} wasn't added to ${playlist.name}`);
-  } else if (answer === "unclear") {
-    doubtAdd(playlist.id, id);
-    await showHUD(`⚠️ ${songName(song)} may not have been added to ${playlist.name}. Open it in Sonora to check`);
-  } else if (answer === "unknown" && song.provider === "apple") {
-    // Only Apple Music's answer is always logged. For the others, no error in time counts as accepted.
-    doubtAdd(playlist.id, id);
-  }
+/** Adds the song for a hotkey: it says so at once, then warns if that fails. */
+export async function addToPlaylist(playlist: Playlist, song: Current) {
+  const place = await placeFor(playlist, song);
+  if (place !== "missing") return await showHUD(whyNotAdded(place, playlist, song));
+  const adding = sendAdd(playlist, song).then(
+    () => undefined,
+    (error) => messageOf(error),
+  );
+  await showHUD(`Adding ${songName(song)} to ${playlist.name}`);
+  const problem = await adding;
+  if (problem) return await showHUD(`⚠️ ${problem}`);
+  // Usually it's listed by now. If this fails, the next run looks again.
+  await look(playlist, song).catch(() => {});
 }
 
-/** Has another command do that, in the background. False if it's disabled. */
-function warnFromBackground(sent: Sent) {
-  return refresh("quick-add", { sent });
-}
-
-/**
- * Adds the song and says so at once, then warns if the service turns it down. From a list, Raycast also goes back to its
- * main search.
- */
-export async function addToPlaylist(playlist: Playlist, song: Current, { fromList = false } = {}) {
-  let sent: Sent | undefined;
+/** Adds the song from a list, which closes once the service has it. Otherwise it stays, to pick a playlist again. */
+export async function addFromList(playlist: Playlist, song: Current) {
   try {
-    const result = await sendToPlaylist(playlist, song);
-    if (result === "unsure") {
-      // The list stays, to pick the playlist again.
-      await showHUD(
-        `${song.track.title} may already be in ${playlist.name}. Open it in Sonora to check, or run again to add`,
-      );
-      return;
+    const place = await placeFor(playlist, song);
+    if (place !== "missing") {
+      return await showHUD(whyNotAdded(place, playlist, song), place === "unsure" ? undefined : GO_BACK);
     }
-    if (result !== "present" && result.start !== undefined) sent = result;
-    // Going back ends this command, and the warning with it, so that has to come from elsewhere.
-    const canGoBack = fromList && (!sent || (await warnFromBackground(sent)));
-    if (canGoBack) sent = undefined;
-    await showHUD(
-      result === "present"
-        ? `${songName(song)} is already in ${playlist.name}`
-        : `Sent ${songName(song)} to ${playlist.name}`,
-      canGoBack ? GO_BACK : undefined,
-    );
+    await showToast({ style: Toast.Style.Animated, title: `Adding to ${playlist.name}` });
+    await sendAdd(playlist, song);
+    await showHUD(`Added ${songName(song)} to ${playlist.name}`, GO_BACK);
+    await look(playlist, song).catch(() => {});
   } catch (error) {
     await showError(error);
   }
-  if (sent) await warnIfRefused(sent);
 }
 
 /** Takes every copy of the song out of the playlist. It stays in the library. */
@@ -342,10 +344,7 @@ export async function removeFromPlaylist(playlist: Playlist, song: Current) {
   if (!song.track.id) throw new SonoraError("This song can't be removed from a playlist", "refused");
   try {
     await send("playlist", "remove", playlist.id, song.track.id);
-    release(addTo(playlist, song.track.id));
-    rememberRemoved(playlist.id, song.track.id);
   } catch (error) {
-    if (isUnanswered(error)) rememberRemoved(playlist.id, song.track.id);
     if (error instanceof SonoraError && error.message.startsWith("Nothing found")) {
       throw new SonoraError(`This song isn't in ${playlist.name}`, "refused");
     }
@@ -416,12 +415,12 @@ const ANSWER_LIMIT = 5_000;
  * When a command is pressed several times in a row, Raycast sometimes starts the other one but never says so. Waiting on
  * would keep this run open forever, and until it ends, Raycast ignores every background start of this command.
  */
-export async function refresh(name: string, context?: LaunchProps["launchContext"]) {
+export async function refresh(name: string) {
   let timer: NodeJS.Timeout | undefined;
   const noAnswer = new Promise<boolean>((resolve) => {
     timer = setTimeout(() => resolve(true), ANSWER_LIMIT);
   });
-  const answer = launchCommand({ name, type: LaunchType.Background, context }).then(
+  const answer = launchCommand({ name, type: LaunchType.Background }).then(
     () => true,
     () => false,
   );

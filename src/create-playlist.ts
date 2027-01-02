@@ -1,12 +1,19 @@
 import { LaunchProps, showHUD } from "@raycast/api";
-import { rememberCreated } from "./added";
 import { claim, release } from "./recent";
-import { answerToCreate, logEnd } from "./refusal";
-import { createPlaylist, currentSong, isUnanswered, listPlaylists, perform, playlistSongId, songName } from "./sonora";
+import {
+  createPlaylist,
+  currentSong,
+  isUnanswered,
+  listPlaylists,
+  messageOf,
+  perform,
+  playlistSongId,
+  songName,
+} from "./sonora";
 
 export default async ({ arguments: { name } }: LaunchProps<{ arguments: Arguments.CreatePlaylist }>) => {
   const title = name.trim();
-  let check: (() => Promise<void>) | undefined;
+  let creation: Promise<string | undefined> | undefined;
   await perform(async () => {
     if (!title) throw new Error("Enter a name for the playlist");
 
@@ -20,28 +27,18 @@ export default async ({ arguments: { name } }: LaunchProps<{ arguments: Argument
     const creating = `create ${title.toLowerCase()}`;
     if (!claim(creating)) throw new Error(`Already creating ${title}. If it doesn't appear, try again in 30 seconds`);
 
-    const start = logEnd();
-    try {
-      await createPlaylist(title, id);
-    } catch (error) {
-      // Without an answer, it may have been created.
-      if (!isUnanswered(error)) release(creating);
-      throw error;
-    }
-
-    // Sonora only answers that it has started, so the message doesn't wait for the service either.
-    check = async () => {
-      const answer = start === undefined ? "unknown" : await answerToCreate(start);
-      if (answer === "refused") {
+    // The service takes a moment, so the message doesn't wait for it.
+    creation = createPlaylist(title, id).then(
+      () => undefined,
+      (error) => {
+        // It may have been created, with or without its song.
+        if (isUnanswered(error)) return `${title} may be missing or empty. Check it in Sonora`;
         release(creating);
-        await showHUD(`⚠️ ${title} wasn't created`);
-      } else if (answer === "unclear") {
-        await showHUD(`⚠️ ${title} may be missing or empty. Check it in Sonora`);
-      } else if (answer === "accepted" || song.provider !== "apple") {
-        rememberCreated(title, { ...song.track, id });
-      }
-    };
+        return `${title} wasn't created: ${messageOf(error)}`;
+      },
+    );
     return `Creating ${title} with ${songName(song)}`;
   });
-  await check?.();
+  const problem = await creation;
+  if (problem) await showHUD(`⚠️ ${problem}`);
 };

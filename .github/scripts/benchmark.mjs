@@ -13,8 +13,6 @@ import { promisify } from "node:util";
 const run = promisify(execFile);
 const root = join(import.meta.dirname, "../..");
 const SONORA = "/Applications/Sonora.app/Contents/MacOS/sonora";
-/** Waits for an answer from the internet, so its time says little about the extension. */
-const ONLINE = ["copy-link"];
 const RUNS = Number(process.argv[2] ?? 20);
 const PLAYLIST = process.argv[3];
 
@@ -87,14 +85,13 @@ try {
 
 const node = findNode();
 const { commands } = JSON.parse(readFileSync(join(root, "package.json"), "utf8"));
-const measured = commands.filter(({ name }) => !ONLINE.includes(name));
-const times = new Map(measured.map(({ name }) => [name, []]));
+const times = new Map(commands.map(({ name }) => [name, []]));
 const problems = new Map();
 
 // Every command once per round, so a busy moment on the Mac doesn't fall on a single one.
 for (let round = 1; round <= RUNS; round++) {
   if (process.stdout.isTTY) process.stdout.write(`\rRound ${round} of ${RUNS}`);
-  for (const { name, mode } of measured) {
+  for (const { name, mode } of commands) {
     // Empty each time, so no command remembers the run before.
     const support = join(folder, "support");
     rmSync(support, { recursive: true, force: true });
@@ -125,7 +122,7 @@ for (let count = 0; count < RUNS; count++) {
 
 const version = execFileSync(node, ["--version"], { encoding: "utf8" }).trim();
 console.log(`\n${cpus()[0].model}, Darwin ${release()}, Node.js ${version}, ${RUNS} runs of each\n`);
-console.table(measured.map(({ name, title }) => summary(title, times.get(name))));
+console.table(commands.map(({ name, title }) => summary(title, times.get(name))));
 console.log("\nReading the volume from Sonora");
 console.table([
   summary("Straight to the app", requests),

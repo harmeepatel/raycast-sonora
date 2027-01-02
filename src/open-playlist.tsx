@@ -1,7 +1,6 @@
 import { Action, ActionPanel, Icon, List } from "@raycast/api";
 import { LoadFailed } from "./load-failed";
-import { answerToPlay, logEnd } from "./refusal";
-import { ask, listPlaylists, openInSonora, performFromList, Playlist, refreshSongs, send } from "./sonora";
+import { ask, listPlaylists, openInSonora, performFromList, Playlist, refreshSongs, send, songsIn } from "./sonora";
 import { useLoad } from "./use-load";
 
 async function load() {
@@ -19,7 +18,7 @@ const LINKS: Record<string, (id: string) => string> = {
   youtube: (id) => `https://music.youtube.com/playlist?list=${id}`,
 };
 
-/** Sonora plays and opens playlists by link, not id. */
+/** Sonora opens playlists by link, not id. */
 function linkTo(playlist: Playlist, provider: string | null) {
   const link = LINKS[provider ?? ""];
   // Ids with a colon are lists the service made, such as mixes, or files on this computer.
@@ -27,14 +26,10 @@ function linkTo(playlist: Playlist, provider: string | null) {
   return link(encodeURIComponent(playlist.id));
 }
 
-/** Plays it, or says so when it's empty: Sonora says yes before it knows. */
-async function play(playlist: Playlist, provider: string | null) {
-  const start = logEnd();
-  await send("play", linkTo(playlist, provider));
-  // The other services don't log their answers.
-  if (provider === "apple" && start !== undefined && (await answerToPlay(playlist.id, start)) === "empty") {
-    throw new Error(`Sonora found no songs to play in ${playlist.name}`);
-  }
+/** Plays it, or says so when it's empty: Sonora says yes to that too. */
+async function play(playlist: Playlist) {
+  if (!(await songsIn(playlist)).length) throw new Error(`Sonora found no songs to play in ${playlist.name}`);
+  await send("playlist", "play", playlist.id);
   return `Playing ${playlist.name}`;
 }
 
@@ -62,7 +57,7 @@ export default function OpenPlaylist() {
               <Action
                 title="Play"
                 icon={Icon.Play}
-                onAction={() => performFromList(() => play(playlist, data.provider), refreshSongs)}
+                onAction={() => performFromList(() => play(playlist), refreshSongs)}
               />
               <Action
                 title="Open in Sonora"

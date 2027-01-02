@@ -27,12 +27,12 @@ export default function SwitchService() {
   async function change(slug: string, name: string) {
     try {
       const { current, upcoming } = await ask<Queue>("queue");
-      // Sonora keeps one queue, for the service it's on, and switching back doesn't bring it back.
+      // Sonora keeps a queue for each service, so only the music stops.
       const confirmed =
         (!current && !upcoming.length) ||
         (await confirmAlert({
           title: `Switch to ${name}?`,
-          message: "This stops the music and clears your queue.",
+          message: "This stops the music. Your queue is back when you switch back.",
           primaryAction: { title: "Switch", style: Alert.ActionStyle.Destructive },
         }));
       if (!confirmed) return;

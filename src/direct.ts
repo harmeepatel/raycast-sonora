@@ -6,6 +6,11 @@ const VERSION = 2;
 /** How long, in milliseconds, to wait for an answer. */
 const PATIENCE = 15_000;
 
+/** Sonora's answer when the service didn't confirm a change to a playlist. It may have made that anyway. */
+const UNCONFIRMED = "playlist-update-failed";
+
+const TIMEOUT = "Sonora took too long to answer";
+
 /** What reads a value, by the arguments its command line takes. */
 const READS: Record<string, unknown> = {
   current: { playback: "current-track" },
@@ -19,6 +24,13 @@ const READS: Record<string, unknown> = {
   providers: { provider: "list" },
   "playlist list": { playlists: "list" },
 };
+
+/** The request that reads a value, or nothing for the ones left to the command line. */
+function read(args: string[]): unknown {
+  const [command, action, id] = args;
+  if (command === "playlist" && action === "tracks") return { playlists: { tracks: { id } } };
+  return READS[args.join(" ")];
+}
 
 /** The request for a change, or nothing for the ones left to the command line. */
 export function change([command, ...rest]: string[]): unknown {
@@ -46,6 +58,8 @@ export function change([command, ...rest]: string[]): unknown {
       return first === "remove" ? { queue: { remove: { uid: second } } } : undefined;
     case "queue 3":
       return first === "move" ? { queue: { move: { uid: second, gap: Number(third) } } } : undefined;
+    case "playlist 2":
+      return first === "play" ? { playlists: { play: { id: second } } } : undefined;
     case "playlist 3":
       if (first === "add") return { playlists: { "add-tracks": { id: second, tracks: [third] } } };
       if (first === "remove") return { playlists: { "remove-tracks": { id: second, tracks: [third] } } };
@@ -61,7 +75,7 @@ function exchange(request: unknown) {
     let answer = "";
     socket.setEncoding("utf8");
     socket.setTimeout(PATIENCE, () => {
-      reject(new Error("Sonora took too long to answer"));
+      reject(new Error(TIMEOUT));
       socket.destroy();
     });
     socket.on("connect", () => {
@@ -82,6 +96,20 @@ function exchange(request: unknown) {
 
 type Reply = "done" | { value: Record<string, unknown> } | { failed: unknown };
 
+/** Reads what Sonora said, and fails in plain words if it can't be read. */
+export function understand<T>(text: string, isRight: (said: T) => boolean = () => true) {
+  try {
+    const said = JSON.parse(text) as T;
+    if (isRight(said)) return said;
+  } catch {
+    // Said below.
+  }
+  throw new Error("Sonora's answer made no sense. Try again, or restart Sonora");
+}
+
+const isReply = ({ body }: { body: Reply }) =>
+  body === "done" || "failed" in body || Object.keys(body.value).length > 0;
+
 /**
  * Asks the running app over the socket its command line uses, which takes far less time than starting that. Nothing if
  * the command line has to do it: it knows how to say what went wrong, and speaks the protocol of its own version.
@@ -89,16 +117,23 @@ type Reply = "done" | { value: Record<string, unknown> } | { failed: unknown };
 async function talk(request: unknown): Promise<{ value: unknown } | undefined> {
   const answer = request === undefined ? undefined : await exchange(request);
   if (answer === undefined) return undefined;
-  const { body } = JSON.parse(answer) as { body: Reply };
+  const { body } = understand<{ body: Reply }>(answer, isReply);
   if (body === "done") return { value: undefined };
-  // Refused, so nothing was changed and it can be sent again.
-  if ("failed" in body) return undefined;
+  if ("failed" in body) {
+    if (body.failed === UNCONFIRMED) throw new Error("The service didn't confirm the change");
+    // Turned down by Sonora itself, so nothing was changed and it can be sent again.
+    return undefined;
+  }
   return { value: Object.values(body.value)[0] };
 }
 
 export function askDirectly(args: string[]) {
-  // Reading twice does no harm.
-  return talk(READS[args.join(" ")]).catch(() => undefined);
+  return talk(read(args)).catch((error: Error) => {
+    // Its command line would only wait for the same app again.
+    if (error.message === TIMEOUT) throw error;
+    // Reading twice does no harm.
+    return undefined;
+  });
 }
 
 /** Fails if Sonora may have made the change without saying so, since doing it again could make it twice. */

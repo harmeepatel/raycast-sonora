@@ -20,7 +20,6 @@ import {
 import { createServer } from "node:net";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
-import { DatabaseSync } from "node:sqlite";
 import { after, suite, test } from "node:test";
 import { promisify } from "node:util";
 
@@ -55,108 +54,42 @@ const song = (id, more) => ({
   duration: 169,
   ...more,
 });
-/** What Sonora tells by whether a playlist changed. */
-const version = (songs) => ({
-  track_count: songs.length,
-  modified_at: 1_798_000_000 + songs.length,
-});
-const tracksOf = (playlist) => `/me/library/playlists/${playlist}/tracks`;
-const saved = ({ id, title, artists, duration }) => ({
-  id,
-  name: title,
-  subtitle_len: 0,
-  artists: artists.join(" & "),
-  artist_refs: artists.map((name) => ({ name })),
-  duration: { secs: duration, nanos: 500_000_000 },
-});
-
 let count = 0;
 
-/** A made-up Sonora with one playlist. Like the real one, it only saves its copy when it reads the playlist. */
-async function sonora(t, { length = 0, provider = "apple", isSaved = true, isOpen = true } = {}) {
+/** A made-up Sonora with one playlist. */
+async function sonora(t, { length = 0, provider = "apple", isOpen = true } = {}) {
   const home = join(folder, String(++count));
-  const data = join(home, "Library", "Caches", "sonora");
   const support = join(home, "support");
-  mkdirSync(data, { recursive: true });
-  mkdirSync(support);
-  const log = join(data, "sonora.log");
+  mkdirSync(support, { recursive: true });
   const socketPath = join(home, "sonora.sock");
-  const cache = new DatabaseSync(join(data, "cache.sqlite"));
-  cache.exec("PRAGMA journal_mode = WAL");
-  cache.exec("CREATE TABLE snapshots (key TEXT PRIMARY KEY, value TEXT NOT NULL, saved_at INTEGER NOT NULL)");
-
-  const stamp = () => `[${new Date().toISOString().slice(0, 19)}Z DEBUG apple::client]`;
   const it = {
     songs: Array.from({ length }, (_, index) => song(`old${index}`)),
     current: song("new"),
     id: PLAYLIST,
     name: "Test",
     /**
-     * What happens to the next change: "accept", "refuse", "silent", or "lose" its answer. Creating a playlist can also
-     * "refuse the song".
+     * What happens to the next change: "accept", "fail" though the service may have made it, "refuse", "busy", which
+     * Sonora says before it tries, or "lose" its answer.
      */
     mood: "accept",
+    /** What Sonora lists as the playlist's songs, when that isn't up to date. */
+    listed: undefined,
+    /** Gets each request first, and returns true once it has dealt with it. */
+    intercept: undefined,
+    /** Whether it's a version from before 1.0.0. */
+    isOld: false,
+    /** What was played. */
+    played: undefined,
     /** How many playlists were created. */
     created: 0,
+    editable: true,
     settings: { mute: false, shuffle: false, like: false, repeat: "off", play: true, volume: 50 },
     queue: { previous: [], current: null, upcoming: [] },
     /** How long a setting takes to be read, so presses at the same time all read it before any changes it. */
     readsIn: 0,
-    cache,
-    log,
     support,
-    /** Its page is opened. `from` is how long ago that began. */
-    read(from = 0, songs = it.songs) {
-      const value = {
-        stamp: version(songs),
-        playlist: { id: it.id, collaborative: false },
-        tracks: songs.map(saved),
-      };
-      cache
-        .prepare("INSERT OR REPLACE INTO snapshots VALUES (?, ?, ?)")
-        .run(`${provider}/playlist-pages/${it.id}`, JSON.stringify(value), Date.now() - from);
-    },
-    /** Looks which playlists changed, as it does when it starts. It would read those again, but that can fail. */
-    check() {
-      const rows = [
-        { id: "p.other", ...version([]) },
-        { id: it.id, ...version(it.songs) },
-      ];
-      cache
-        .prepare("INSERT OR REPLACE INTO snapshots VALUES (?, ?, ?)")
-        .run(`${provider}/playlists`, JSON.stringify({ shape: {}, total: 2, rows }), Math.floor(Date.now() / SECOND));
-    },
-    add(added) {
-      it.songs.push(added);
-      if (provider === "apple") it.write(`apple: POST ${tracksOf(it.id)} answered 204 No Content in 506 ms`);
-    },
-    write(line) {
-      writeFileSync(log, `${stamp()} ${line}\n`, { flag: "a" });
-    },
-    /** Turns a song down, as Sonora words it. */
-    refuse(id = it.id) {
-      const why = provider === "apple" ? `apple music answered 403 Forbidden for POST ${tracksOf(id)}: no` : "no";
-      it.write(`library: cannot add track to playlist: ${why}`);
-    },
     /** Lets time pass, by making everything that's saved older. */
     wait(time) {
-      const isThere = cache.prepare("SELECT 1 FROM sqlite_master WHERE name = 'snapshots'").get();
-      if (isThere)
-        cache
-          .prepare("UPDATE snapshots SET saved_at = saved_at - iif(key LIKE '%/playlists', ?, ?)")
-          .run(time / SECOND, time);
-      for (const path of [log, `${log}.1`].filter((each) => existsSync(each))) {
-        const lines = readFileSync(path, "utf8").replace(
-          /^\[(\S+)/gm,
-          (_, at) => `[${new Date(Date.parse(at) - time).toISOString().slice(0, 19)}Z`,
-        );
-        writeFileSync(path, lines);
-      }
-      const memory = new DatabaseSync(join(support, "added.sqlite"));
-      for (const { name } of memory.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all()) {
-        memory.prepare(`UPDATE ${name} SET at = at - ?`).run(time);
-      }
-      memory.close();
       try {
         for (const file of readdirSync(join(support, "recent"))) {
           const path = join(support, "recent", file);
@@ -164,13 +97,13 @@ async function sonora(t, { length = 0, provider = "apple", isSaved = true, isOpe
           utimesSync(path, at, at);
         }
       } catch {
-        // Neither was this.
+        // Nothing was remembered.
       }
     },
-    async press(name = "quick-add", title = "") {
+    async press(name = "quick-add", title = "", env = {}) {
       const args = [join(import.meta.dirname, "press.cjs"), build, name, it.id, support, title];
       const { stdout } = await run(process.execPath, args, {
-        env: { ...process.env, HOME: home, TMPDIR: home },
+        env: { ...process.env, HOME: home, TMPDIR: home, ...env },
       });
       return stdout.trim();
     },
@@ -198,6 +131,14 @@ async function sonora(t, { length = 0, provider = "apple", isSaved = true, isOpe
       });
       t.after(() => child.kill());
       for await (const line of createInterface(child.stdout)) yield JSON.parse(line);
+    },
+    /** Puts a command line in Sonora's place, and gives a function that says what it was asked. */
+    commandLine() {
+      const app = join(support, "Sonora.app", "Contents", "MacOS");
+      const asked = join(home, "asked");
+      mkdirSync(app, { recursive: true });
+      writeFileSync(join(app, "sonora"), `#!/bin/sh\necho "$*" >> '${asked}'\n`, { mode: 0o755 });
+      return () => (existsSync(asked) ? readFileSync(asked, "utf8").trim().split("\n") : []);
     },
     copies: (id = it.current.id) => it.songs.filter((each) => each.id === id).length,
   };
@@ -236,7 +177,7 @@ async function sonora(t, { length = 0, provider = "apple", isSaved = true, isOpe
       await sleep(it.readsIn);
       return {
         value: {
-          track: {
+          current: {
             state,
             track: it.current,
             provider,
@@ -252,34 +193,35 @@ async function sonora(t, { length = 0, provider = "apple", isSaved = true, isOpe
     if (body.queue) return { value: { queue: it.queue } };
     if (body.playlists === "list")
       return {
-        value: { playlists: [{ id: it.id, name: it.name, owned: true }] },
+        value: { playlists: [{ id: it.id, name: it.name, owned: true, ...(!it.isOld && { editable: it.editable }) }] },
       };
+    if (body.playlists.tracks) return { value: { tracks: it.listed ?? it.songs } };
+    if (body.playlists.play) {
+      it.played = body.playlists.play.id;
+      return "done";
+    }
+    if (it.mood === "busy") return { failed: "busy" };
+    const failed = { failed: "playlist-update-failed" };
+    if (it.mood === "refuse") return failed;
     const { "add-tracks": add, "remove-tracks": remove, create } = body.playlists;
     if (remove) it.songs = it.songs.filter(({ id }) => !remove.tracks.includes(id));
     if (create) {
-      const why = (path) => (provider === "apple" ? `apple music answered 403 Forbidden for POST ${path}: no` : "no");
-      if (it.mood === "refuse") {
-        it.write(`library: cannot create playlist: ${why("/me/library/playlists")}`);
-      } else {
-        it.created++;
-        it.id = "p.created";
-        it.songs = [];
-        if (provider === "apple") it.write("apple: POST /me/library/playlists answered 201 Created in 375 ms");
-        if (it.mood === "refuse the song") it.write(`library: cannot create playlist: ${why(tracksOf(it.id))}`);
-        else create.tracks.forEach((id) => it.add(library[id]));
-      }
+      it.created++;
+      it.id = "p.created";
+      it.songs = [];
     }
-    if (add && it.mood === "refuse") {
-      it.refuse();
-    } else if (add && it.mood !== "silent") {
-      add.tracks.forEach((id) => it.add(library[id]));
-    }
+    const added = (add ?? create)?.tracks ?? [];
+    it.songs.push(...added.map((id) => library[id]));
+    // The service may have made the change anyway, such as when the connection drops before its answer.
+    if (it.mood === "fail") return failed;
     return it.mood === "lose" ? undefined : "done";
   };
   const server = createServer((socket) => {
     socket.on("error", () => {});
     socket.on("data", async (line) => {
-      const body = await answer(JSON.parse(line).body);
+      const asked = JSON.parse(line).body;
+      if (await it.intercept?.(asked, socket)) return;
+      const body = await answer(asked);
       if (body) socket.write(`${JSON.stringify({ body })}\n`);
       else socket.destroy();
     });
@@ -288,12 +230,8 @@ async function sonora(t, { length = 0, provider = "apple", isSaved = true, isOpe
   if (isOpen) await it.open();
   t.after(() => {
     server.close();
-    cache.close();
   });
 
-  it.write("logging: sonora 0.55.2 started");
-  if (isSaved) it.read();
-  it.wait(HOUR);
   return it;
 }
 
@@ -312,30 +250,25 @@ const GAPS = {
 
 // Most of the time goes to waiting for an answer that never comes, so they run side by side.
 suite("playlists and settings", { concurrency: 12 }, () => {
-  for (const provider of ["apple", "spotify"]) {
-    for (const [name, gap] of Object.entries(GAPS)) {
-      test(`${provider}: pressed again after ${name}, without Sonora reading the playlist`, async (t) => {
-        const it = await sonora(t, { provider, length: 3 });
-        assert.match(await it.press(), /^Sent/);
-        for (let again = 0; again < 3; again++) {
-          it.wait(gap);
-          assert.match(await it.press(), /is already in/);
-        }
-        assert.equal(it.copies(), 1);
-      });
-    }
+  for (const [name, gap] of Object.entries(GAPS)) {
+    test(`pressed again after ${name}`, async (t) => {
+      const it = await sonora(t, { length: 3 });
+      assert.match(await it.press(), /^Adding/);
+      for (let again = 0; again < 3; again++) {
+        it.wait(gap);
+        assert.match(await it.press(), /is already in/);
+      }
+      assert.equal(it.copies(), 1);
+    });
   }
 
-  for (const length of [0, 1, 99, 100, 101, 150, 1_000, 5_000]) {
+  for (const length of [0, 1, 5_000]) {
     test(`a playlist of ${length} songs`, async (t) => {
       const it = await sonora(t, { length });
-      assert.match(await it.press(), /^Sent/);
-      it.wait(105 * SECOND);
+      assert.match(await it.press(), /^Adding/);
+      it.wait(MINUTE);
       assert.match(await it.press(), /is already in/);
-      it.read();
-      it.wait(DAY);
-      assert.match(await it.press(), /is already in/);
-      assert.equal(it.copies(), 1);
+      assert.equal(it.songs.length, length + 1);
     });
   }
 
@@ -360,36 +293,57 @@ suite("playlists and settings", { concurrency: 12 }, () => {
     });
   }
 
-  // Sonora says yes to playing any playlist, before it asks the service for its songs.
-  for (const [what, provider, line, expected] of [
-    [
-      "an empty playlist",
-      "apple",
-      `GET ${tracksOf(PLAYLIST)} answered 404 Not Found in 423 ms`,
-      /^toast: .* no songs .* Test/,
-    ],
-    ["a playlist", "apple", `GET ${tracksOf(PLAYLIST)} answered 200 OK in 371 ms`, /^Playing Test$/],
-    [
-      "a playlist while another is empty",
-      "apple",
-      `GET ${tracksOf("p.other")} answered 404 Not Found in 9 ms`,
-      /^Playing Test$/,
-    ],
-    ["a playlist without an answer", "apple", "nothing to see", /^Playing Test$/],
-    ["a playlist of a service that logs nothing", "spotify", "nothing to see", /^Playing Test$/],
-  ]) {
-    test(`plays ${what}`, async (t) => {
-      const it = await sonora(t, { provider });
-      // Playing a link goes through Sonora's command line.
-      const app = join(it.support, "Sonora.app", "Contents", "MacOS");
-      mkdirSync(app, { recursive: true });
-      const says = `[2026-12-30T14:57:27Z DEBUG apple::client] apple: ${line}`;
-      writeFileSync(join(app, "sonora"), `#!/bin/sh\n(sleep 0.4; echo '${says}' >> '${it.log}') >/dev/null 2>&1 &\n`, {
-        mode: 0o755,
-      });
-      assert.match((await it.view("open-playlist", "Play").next()).value, expected);
-    });
-  }
+  test("plays a playlist, and says so when it's empty", async (t) => {
+    const it = await sonora(t, { length: 1, provider: "jellyfin" });
+    assert.equal((await it.view("open-playlist", "Play").next()).value, "Playing Test");
+    assert.equal(it.played, PLAYLIST);
+    it.songs = [];
+    it.played = undefined;
+    assert.match((await it.view("open-playlist", "Play").next()).value, /^toast: .* no songs .* Test/);
+    assert.equal(it.played, undefined);
+  });
+
+  test("adds from a list once the service has it", async (t) => {
+    const it = await sonora(t, { length: 3 });
+    assert.match((await it.view("add-to-playlist", "Add Song").next()).value, /^Added/);
+    assert.match((await it.view("add-to-playlist", "Add Song").next()).value, /is already in/);
+    assert.equal(it.copies(), 1);
+    it.play(song("next"));
+    it.mood = "refuse";
+    assert.match((await it.view("add-to-playlist", "Add Song").next()).value, /^toast: .*may not have been added/);
+  });
+
+  test("lists only playlists whose songs you can change", async (t) => {
+    const it = await sonora(t);
+    it.editable = false;
+    it.commandLine();
+    for (const name of ["add-to-playlist", "set-default-playlist"]) {
+      assert.deepEqual((await it.view(name).next()).value.items, [], name);
+    }
+    assert.match(await it.press(), /You can't add songs to Test/);
+    assert.match(await it.press("remove-from-playlist"), /You can't remove songs/);
+  });
+
+  test("asks for an update when Sonora is too old", async (t) => {
+    const it = await sonora(t);
+    it.isOld = true;
+    for (const name of ["quick-add", "remove-from-playlist", "copy-link"]) {
+      assert.match(await it.press(name), /^Update Sonora to version 1\.0\.0/, name);
+    }
+    assert.equal(it.copies(), 0);
+  });
+
+  test("copies the song's link, but never one to your own server", async (t) => {
+    const link = "https://example.com/song";
+    const it = await sonora(t);
+    it.play(song("new", { link }));
+    assert.equal(await it.press("copy-link"), `copies ${link}\nCopied link to Song new – One, Two`);
+    it.play(song("new", { link: null }));
+    assert.match(await it.press("copy-link"), /has no link/);
+    const own = await sonora(t, { provider: "jellyfin" });
+    own.play(song("new", { link }));
+    assert.match(await own.press("copy-link"), /has no link/);
+  });
 
   test("search: says why it failed, instead of that nothing was found", async (t) => {
     const it = await sonora(t);
@@ -400,492 +354,302 @@ suite("playlists and settings", { concurrency: 12 }, () => {
   test("several songs one after another, then all of them again", async (t) => {
     const it = await sonora(t, { length: 3 });
     const songs = ["a", "b", "c", "d"].map((id) => song(id));
-    for (const each of songs) {
-      it.play(each);
-      assert.match(await it.press(), /^Sent/);
-      it.wait(40 * SECOND);
-    }
-    for (const each of songs) {
-      it.play(each);
-      assert.match(await it.press(), /is already in/);
+    for (const expected of [/^Adding/, /is already in/]) {
+      for (const each of songs) {
+        it.play(each);
+        assert.match(await it.press(), expected);
+        it.wait(40 * SECOND);
+      }
     }
     assert.equal(it.songs.length, 7);
   });
 
-  test("pressed 12 times at the same instant, also with an old add remembered", async (t) => {
+  test("pressed 12 times at the same instant", async (t) => {
     const it = await sonora(t, { length: 3 });
     for (let round = 0; round < 3; round++) {
       const shown = await Promise.all(Array.from({ length: 12 }, () => it.press()));
-      assert.equal(shown.filter((each) => each.startsWith("Sent")).length, 1);
+      assert.equal(shown.filter((each) => each.startsWith("Adding")).length, 1);
+      assert.equal(shown.filter((each) => /is already in|^Already adding/.test(each)).length, 11);
       assert.equal(it.copies(), 1);
-      // Removed in Sonora, which reads the playlist again.
-      it.songs = it.songs.filter(({ id }) => id !== "new");
-      it.wait(10 * MINUTE);
-      it.read();
+      // Removed in Sonora.
+      it.songs.pop();
       it.wait(MINUTE);
     }
   });
 
-  test("a copy that was read as the song was added, and lacks it", async (t) => {
+  test("the service takes a moment to list a song it accepted", async (t) => {
     const it = await sonora(t, { length: 3 });
-    const before = [...it.songs];
-    await it.press();
-    it.wait(5 * SECOND);
-    it.read(0, before);
-    assert.match(await it.press(), /is already in/);
-    it.wait(HOUR);
-    assert.match(await it.press(), /may already be in/);
+    it.listed = [...it.songs];
+    assert.match(await it.press(), /^Adding/);
+    it.wait(20 * SECOND);
+    assert.match(await it.press(), /^Already adding/);
     assert.equal(it.copies(), 1);
   });
 
-  test("added again after it was removed in Sonora", async (t) => {
+  test("pressed several times while the service fails to confirm", async (t) => {
+    for (const mood of ["fail", "lose", "fail", "lose"]) {
+      const it = await sonora(t, { length: 3 });
+      it.mood = mood;
+      it.listed = [...it.songs];
+      // The first press fails after the second has looked at the playlist, and before it goes on.
+      let looked = 0;
+      it.intercept = async ({ playlists }) => {
+        if (playlists?.tracks && ++looked > 1) await sleep(400);
+      };
+      await Promise.all(Array.from({ length: 4 }, () => it.press()));
+      assert.equal(it.copies(), 1, mood);
+    }
+  });
+
+  test("an add that couldn't be remembered isn't sent, and can be tried right away", async (t) => {
     const it = await sonora(t, { length: 3 });
-    await it.press();
-    it.wait(10 * MINUTE);
-    it.songs.pop();
-    it.read();
+    assert.match(await it.press("quick-add", "", { NO_STORAGE: "1" }), /No storage/);
+    assert.equal(it.copies(), 0);
+    assert.match(await it.press(), /^Adding/);
+  });
+
+  test("an add that was cut off before it was sent doesn't count as added", async (t) => {
+    const it = await sonora(t, { length: 3 });
+    mkdirSync(join(it.support, "recent"));
+    writeFileSync(join(it.support, "recent", Buffer.from(`add ${PLAYLIST} new`).toString("hex")), "");
+    assert.match(await it.press(), /^Already adding/);
     it.wait(MINUTE);
-    assert.match(await it.press(), /^Sent/);
-    assert.equal(it.copies(), 1);
+    assert.match(await it.press(), /^Adding/);
+  });
+
+  for (const line of ["hello", "{}", '{"body":null}', '{"body":{"value":{}}}', ""]) {
+    test(`an answer that makes no sense is never shown: ${line}`, async (t) => {
+      const it = await sonora(t);
+      it.intercept = (_, socket) => socket.write(`${line}\n`);
+      assert.equal(await it.press("toggle-mute"), "Sonora isn't installed there", "its command line is asked instead");
+      it.commandLine();
+      for (const name of ["toggle-mute", "next-track"]) {
+        assert.match(await it.press(name), /^Sonora's answer made no sense/, name);
+      }
+    });
+  }
+
+  test("when Sonora hangs, it's only asked once", async (t) => {
+    const it = await sonora(t);
+    it.intercept = () => true;
+    const asked = it.commandLine();
+    assert.equal(await it.press("toggle-mute", "", { PATIENCE: "300" }), "Sonora took too long to answer");
+    assert.deepEqual(asked(), []);
   });
 
   test("the same recording from another album", async (t) => {
     const it = await sonora(t, { length: 3 });
     await it.press();
-    it.wait(105 * SECOND);
     it.play(song("other", { title: "SONG new", album: "Best Of", duration: 170 }));
     assert.match(await it.press(), /is already in/);
-    it.play(song("remix", { title: "Song new (Remix)" }));
-    assert.match(await it.press(), /^Sent/);
+    for (const [id, more] of Object.entries({
+      remix: { title: "Song new (Remix)" },
+      cover: { title: "Song new", artists: ["Three"] },
+      live: { title: "Song new", duration: 240 },
+    })) {
+      it.play(song(id, more));
+      assert.match(await it.press(), /^Adding/, id);
+    }
+  });
+
+  test("the service takes minutes to list a song it accepted", async (t) => {
+    const it = await sonora(t, { length: 3 });
+    it.listed = [...it.songs];
+    assert.match(await it.press(), /^Adding/);
+    for (const gap of [31 * SECOND, HOUR]) {
+      it.wait(gap);
+      assert.match(await it.press(), /may already be in/);
+    }
+    assert.equal(it.copies(), 1);
+    // Once it's listed, that's settled: removed in Sonora, it can be added without asking.
+    it.listed = undefined;
+    assert.match(await it.press(), /is already in/);
+    it.songs.pop();
+    it.wait(MINUTE);
+    assert.match(await it.press(), /^Adding/);
+  });
+
+  test("a song that was added and removed in Sonora is added again without asking", async (t) => {
+    const it = await sonora(t, { length: 3 });
+    assert.match(await it.press(), /^Adding/);
+    it.songs.pop();
+    it.wait(MINUTE);
+    assert.match(await it.press(), /^Adding/);
+    assert.equal(it.copies(), 1);
+  });
+
+  test("the same recording from another album, when the first may have been added", async (t) => {
+    const it = await sonora(t, { length: 3 });
+    it.listed = [...it.songs];
+    it.mood = "fail";
+    assert.match(await it.press(), /may not have been added/);
+    it.mood = "accept";
+    it.play(song("other", { title: "SONG new", album: "Best Of" }));
+    assert.match(await it.press(), /may already be in/);
+    it.play(song("next"));
+    assert.match(await it.press(), /^Adding/, "other songs don't ask");
     assert.equal(it.songs.length, 5);
   });
 
-  test("added from Sonora's own window", async (t) => {
+  test("a removal that ends while the song is being added again", async (t) => {
     const it = await sonora(t, { length: 3 });
-    it.add(it.current);
-    it.wait(105 * SECOND);
-    assert.match(await it.press(), /may already be in/);
+    it.songs.push(it.current);
+    const [removing, adding] = [Promise.withResolvers(), Promise.withResolvers()];
+    const [removed, answered] = [Promise.withResolvers(), Promise.withResolvers()];
+    it.intercept = async ({ playlists }, socket) => {
+      if (playlists?.["remove-tracks"]) {
+        it.songs.pop();
+        removing.resolve();
+        await removed.promise;
+        socket.write('{"body":"done"}\n');
+        return true;
+      }
+      if (playlists?.["add-tracks"]) {
+        adding.resolve();
+        await answered.promise;
+      }
+    };
+    const removal = it.press("remove-from-playlist");
+    await removing.promise;
+    const first = it.press();
+    await adding.promise;
+    removed.resolve();
+    await removal;
+    assert.match(await it.press(), /^Already adding/);
+    answered.resolve();
+    await first;
     assert.equal(it.copies(), 1);
-    // Its page is opened, so now it's certain.
-    it.read();
-    it.wait(MINUTE);
-    assert.match(await it.press(), /is already in/);
-    it.play(song("next"));
-    assert.match(await it.press(), /^Sent/);
   });
 
-  test("added from Sonora's own window, before it started a new log", async (t) => {
-    const it = await sonora(t, { length: 3 });
-    it.add(it.current);
-    writeFileSync(`${it.log}.1`, readFileSync(it.log));
-    writeFileSync(it.log, "");
-    assert.match(await it.press(), /may already be in/);
-    assert.equal(it.copies(), 1);
+  test("the default playlist while Sonora lists only playlists on this computer", async (t) => {
+    const it = await sonora(t);
+    const mine = { id: "local-playlist:1", name: "Mine", owned: true, editable: true };
+    it.intercept = ({ playlists }, socket) =>
+      playlists === "list" && socket.write(`${JSON.stringify({ body: { value: { playlists: [mine] } } })}\n`);
+    const did = await it.refresh("quick-add", [], "userInitiated");
+    assert.match(did.join(), /^Sonora hasn't loaded your playlists/);
   });
 
-  test("a second run confirms, and only once", async (t) => {
-    const it = await sonora(t, { length: 3, isSaved: false });
+  // A change that the service didn't confirm may have been made.
+
+  test("a change that failed is never sent again by itself", async (t) => {
+    for (const command of ["quick-add", "create-playlist"]) {
+      const it = await sonora(t, { length: 3 });
+      const asked = it.commandLine();
+      it.mood = "fail";
+      await it.press(command, "Fresh");
+      assert.equal(it.copies(), 1);
+      assert.deepEqual(asked(), [], command);
+    }
+  });
+
+  for (const mood of ["fail", "lose"]) {
+    test(`the service adds the song, but that isn't known: ${mood}`, async (t) => {
+      const it = await sonora(t, { length: 3 });
+      it.listed = [...it.songs];
+      it.mood = mood;
+      assert.match(await it.press(), /^Adding.*\n⚠️ .*may not have been added/);
+      it.mood = "accept";
+      for (const gap of [0, HOUR, 90 * DAY]) {
+        it.wait(gap);
+        assert.match(await it.press(), /may already be in/);
+      }
+      assert.equal(it.copies(), 1);
+      // Sonora has read the playlist again, which settles it for good.
+      it.listed = undefined;
+      assert.match(await it.press(), /is already in/);
+      it.songs.pop();
+      it.wait(MINUTE);
+      assert.match(await it.press(), /^Adding/);
+    });
+  }
+
+  test("refused by the service, then added by a second run, and only once", async (t) => {
+    const it = await sonora(t, { length: 3 });
+    it.mood = "refuse";
+    assert.match(await it.press(), /may not have been added/);
+    it.mood = "accept";
     assert.match(await it.press(), /may already be in/);
     // On a busy Mac, starting the next press alone can take the second that counts as right away.
     it.wait(-5 * SECOND);
     assert.match(await it.press(), /may already be in/, "right away doesn't count");
     it.wait(8 * SECOND);
-    assert.match(await it.press(), /^Sent/);
+    assert.match(await it.press(), /^Adding/);
     it.wait(HOUR);
     assert.match(await it.press(), /is already in/);
     assert.equal(it.copies(), 1);
   });
 
-  test("Sonora adds the song but its answer is lost", async (t) => {
+  test("Sonora itself turns the song down, so it can be tried right away", async (t) => {
     const it = await sonora(t, { length: 3 });
-    it.mood = "lose";
-    assert.match(await it.press(), /closed before answering/);
+    it.mood = "busy";
+    assert.match(await it.press(), /^Adding.*\n⚠️ Sonora isn't installed there$/, "its command line says why");
     it.mood = "accept";
-    assert.match(await it.press(), /may already be in/);
-    it.wait(HOUR);
-    assert.match(await it.press(), /may already be in/);
+    assert.equal((await it.press()).split("\n").length, 1);
     assert.equal(it.copies(), 1);
   });
 
-  test("refused by the service, then tried again", async (t) => {
-    const it = await sonora(t, { length: 3 });
-    it.mood = "refuse";
-    assert.match(await it.press(), /wasn't added/);
-    it.mood = "accept";
-    assert.match(await it.press(), /^Sent/);
-    assert.equal(it.copies(), 1);
-  });
+  // Removing a song. Sonora removes every copy at once, so with more than one it takes a second run.
 
-  test("no word from the service", async (t) => {
-    const it = await sonora(t, { length: 3 });
-    it.mood = "silent";
-    assert.match(await it.press(), /^Sent/);
-    it.mood = "accept";
-    it.wait(HOUR);
-    assert.match(await it.press(), /may already be in/);
-    it.wait(3 * SECOND);
-    assert.match(await it.press(), /^Sent/);
-    assert.equal(it.copies(), 1);
-  });
-
-  test("a saved copy that can't be read, or is in another format", async (t) => {
-    const it = await sonora(t, { length: 3 });
-    it.songs.push(it.current);
-    it.cache.exec(`UPDATE snapshots SET value = '{"rows":[]}'`);
-    assert.match(await it.press(), /may already be in/);
-    it.wait(HOUR);
-    it.cache.exec("DROP TABLE snapshots");
-    assert.match(await it.press(), /may already be in/);
-    assert.equal(it.copies(), 1);
-  });
-
-  test("nowhere to remember songs", async (t) => {
-    const it = await sonora(t, { length: 3 });
-    rmSync(join(it.support, "added.sqlite"));
-    mkdirSync(join(it.support, "added.sqlite"));
-    assert.match(await it.press(), /may already be in/);
-    assert.equal(it.copies(), 0);
-  });
-
-  test("the song a new playlist was created with", async (t) => {
-    const it = await sonora(t, { length: 3 });
-    assert.match(await it.press("create-playlist", "Fresh"), /^Creating/);
-    assert.equal(it.id, "p.created");
-    it.name = "Fresh";
-    it.wait(HOUR);
-    assert.match(await it.press(), /is already in/);
-    assert.equal(it.copies(), 1);
-  });
-
-  test("removed with the extension, then undone in Sonora", async (t) => {
+  test("removing a song that's in there once doesn't ask, also when it was just added", async (t) => {
     const it = await sonora(t, { length: 3 });
     await it.press();
-    it.wait(2 * MINUTE);
     assert.match(await it.press("remove-from-playlist"), /^Removing/);
-    it.songs.push(it.current);
-    it.wait(HOUR);
-    assert.match(await it.press(), /may already be in/);
+    assert.equal(it.copies(), 0);
+    assert.match(await it.press(), /^Adding/, "and it can be added back");
     assert.equal(it.copies(), 1);
   });
 
-  // Removing a song. Sonora's saved copy keeps listing it until the playlist is read again.
-
-  for (const [name, gap] of Object.entries({
-    "2 seconds": 2 * SECOND,
-    "5 minutes": 5 * MINUTE,
-    "a day": DAY,
-  })) {
-    test(`removed with the extension, then added back after ${name}`, async (t) => {
-      const it = await sonora(t);
-      it.songs = [song("old"), it.current];
-      it.read(HOUR);
-      assert.match(await it.press("remove-from-playlist"), /^Removing/);
-      assert.equal(it.copies(), 0);
-      it.wait(gap);
-      assert.match(await it.press(), /may already be in/);
-      it.wait(3 * SECOND);
-      assert.match(await it.press(), /^Sent/);
-      it.wait(gap);
-      assert.match(await it.press(), /is already in/);
-      assert.equal(it.copies(), 1);
-    });
-  }
-
-  test("removed, undone in Sonora, and only the old copy to go by", async (t) => {
+  test("removing a song that's in there twice", async (t) => {
     const it = await sonora(t);
-    it.songs = [it.current];
-    it.read(HOUR);
-    await it.press("remove-from-playlist");
-    it.songs = [it.current];
-    it.wait(HOUR);
-    assert.match(await it.press(), /may already be in/);
-    assert.equal(it.copies(), 1);
-    it.read();
-    assert.match(await it.press(), /is already in/);
+    it.songs = [it.current, song("old"), it.current];
+    assert.match(await it.press("remove-from-playlist"), /2 times. Run again to remove/);
+    assert.equal(it.copies(), 2, "nothing is removed yet");
+    it.wait(3 * SECOND);
+    assert.match(await it.press("remove-from-playlist"), /^Removing/);
+    assert.equal(it.copies(), 0);
+    assert.equal(it.songs.length, 1);
   });
 
-  test("removed, and Sonora has read the playlist since", async (t) => {
+  test("removing took too long to answer", async (t) => {
     const it = await sonora(t);
     it.songs = [it.current];
-    it.read(HOUR);
-    await it.press("remove-from-playlist");
-    it.wait(10 * MINUTE);
-    it.read();
-    it.wait(MINUTE);
-    assert.match(await it.press(), /^Sent/);
-    assert.equal(it.copies(), 1);
-  });
-
-  test("removed one song: the others are still known, also the same one from another album", async (t) => {
-    const it = await sonora(t);
-    const other = song("other", { title: it.current.title, album: "Best Of" });
-    it.songs = [it.current, song("old"), other];
-    it.read(HOUR);
-    await it.press("remove-from-playlist");
-    it.wait(5 * MINUTE);
-    assert.match(await it.press(), /is already in/, "the one from the other album is still there");
-    it.play(song("old"));
-    assert.match(await it.press(), /is already in/);
-  });
-
-  test("removing took too long to answer, so it may be gone", async (t) => {
-    const it = await sonora(t);
-    it.songs = [it.current];
-    it.read(HOUR);
     it.mood = "lose";
     assert.match(await it.press("remove-from-playlist"), /Not removed/);
-    it.mood = "accept";
-    it.wait(5 * MINUTE);
-    assert.match(await it.press(), /may already be in/);
-  });
-
-  // Sonora removes every copy of a song at once, so with more than one it takes a second run.
-
-  test("removing a song that's in there once doesn't ask", async (t) => {
-    for (const provider of ["apple", "spotify"]) {
-      const it = await sonora(t, { length: 3, provider });
-      it.songs.push(it.current);
-      it.read(HOUR);
-      assert.match(await it.press("remove-from-playlist"), /^Removing/);
-      assert.equal(it.copies(), 0);
-    }
-  });
-
-  test("removing a song that was just added doesn't ask", async (t) => {
-    const it = await sonora(t, { length: 3 });
-    await it.press();
-    it.wait(2 * MINUTE);
-    assert.match(await it.press("remove-from-playlist"), /^Removing/);
-  });
-
-  const TWICE = {
-    "and the saved copy knows": (it) => it.read(HOUR),
-    "the second from Sonora's own window": (it) => {
-      it.read(HOUR);
-      it.add(it.current);
-    },
-    "but Sonora has no saved copy": (it) => it.cache.exec("DELETE FROM snapshots"),
-    "but the saved copy can't be read": (it) => it.cache.exec("DROP TABLE snapshots"),
-    "but the saved copy has neither": (it) => it.read(HOUR, [song("old")]),
-    "but the saved copy has one, and Sonora's log starts later": (it) => {
-      it.read(DAY, [it.current]);
-    },
-  };
-  for (const [name, prepare] of Object.entries(TWICE)) {
-    test(`removing a song that's in there twice, ${name}`, async (t) => {
-      const it = await sonora(t);
-      it.songs = [it.current];
-      if (!name.includes("own window")) it.songs.push(it.current);
-      prepare(it);
-      assert.match(await it.press("remove-from-playlist"), /Run again to remove/);
-      assert.equal(it.copies(), 2, "nothing is removed yet");
-      it.wait(3 * SECOND);
-      assert.match(await it.press("remove-from-playlist"), /^Removing/);
-      assert.equal(it.copies(), 0);
-    });
-  }
-
-  test("removing a song that the extension added a second time, when told to", async (t) => {
-    const it = await sonora(t);
-    it.songs = [it.current];
-    it.read(HOUR);
-    await it.press("remove-from-playlist");
-    it.songs = [it.current];
-    it.wait(MINUTE);
-    await it.press();
-    it.wait(3 * SECOND);
-    assert.match(await it.press(), /^Sent/);
-    assert.equal(it.copies(), 2);
-    it.wait(MINUTE);
-    assert.match(await it.press("remove-from-playlist"), /Run again to remove/);
-    assert.equal(it.copies(), 2);
-  });
-
-  // Sonora's log doesn't go back forever: it only keeps the last 5 runs.
-
-  for (const [name, roll] of Object.entries({
-    "both its logs were replaced": (it) => {
-      writeFileSync(`${it.log}.1`, "");
-      writeFileSync(it.log, "");
-      it.write("ui: hello");
-    },
-    "it dropped its oldest runs": (it) => {
-      writeFileSync(it.log, "");
-      it.write("logging: sonora 0.55.2 started");
-    },
-    "its log is gone": (it) => rmSync(it.log),
-  })) {
-    test(`added from Sonora's own window, then ${name}`, async (t) => {
-      const it = await sonora(t, { length: 3 });
-      it.add(it.current);
-      roll(it);
-      assert.match(await it.press(), /may already be in/);
-      assert.equal(it.copies(), 1);
-      // Opening the playlist settles it, also for the next songs.
-      it.write("ui: hello");
-      it.wait(MINUTE);
-      it.read();
-      it.wait(MINUTE);
-      assert.match(await it.press(), /is already in/);
-      it.play(song("next"));
-      assert.match(await it.press(), /^Sent/);
-    });
-  }
-
-  test("Sonora's log starts too late, but it has checked that the playlist didn't change", async (t) => {
-    const it = await sonora(t, { length: 3 });
-    it.wait(9 * DAY);
-    writeFileSync(it.log, "");
-    it.write("logging: sonora 0.55.2 started");
-    it.check();
-    assert.match(await it.press(), /^Sent/, "nothing was added in Sonora");
-    it.play(song("next"));
-    it.add(song("own"));
-    assert.match(await it.press(), /may already be in/, "a song was added since");
-  });
-
-  test("Sonora's log starts too late, and it found that the playlist changed", async (t) => {
-    const it = await sonora(t, { length: 3 });
-    it.wait(9 * DAY);
-    it.add(it.current);
-    writeFileSync(it.log, "");
-    it.write("logging: sonora 0.55.2 started");
-    it.check();
-    assert.match(await it.press(), /may already be in/);
-    assert.equal(it.copies(), 1);
-  });
-
-  test("Sonora's log starts too late, also after its last check", async (t) => {
-    const it = await sonora(t, { length: 3 });
-    it.check();
-    it.wait(DAY);
-    it.add(it.current);
-    writeFileSync(it.log, "");
-    it.write("logging: sonora 0.55.2 started");
-    assert.match(await it.press(), /may already be in/);
-    assert.equal(it.copies(), 1);
-  });
-
-  // Sonora's log also tells about other songs, and not always which.
-
-  test("another playlist's refusal isn't this song's", async (t) => {
-    const it = await sonora(t, { length: 3 });
-    it.mood = "silent";
-    const pressed = it.press();
-    await sleep(1_500);
-    it.refuse("p.other");
-    it.write("library: cannot add track to playlist while another change is running");
-    await sleep(500);
-    it.add(it.current);
-    it.refuse();
-    assert.doesNotMatch(await pressed, /added to/, "accepted, and what comes after is about another song");
-    it.wait(HOUR);
-    assert.match(await it.press(), /is already in/);
-    assert.equal(it.copies(), 1);
-  });
-
-  test("a refusal that doesn't say which song it's about", async (t) => {
-    const it = await sonora(t, { length: 3, provider: "spotify" });
-    const pressed = it.press();
-    await sleep(1_500);
-    it.refuse();
-    assert.match(await pressed, /may not have been added/);
-    it.wait(HOUR);
-    assert.match(await it.press(), /may already be in/);
-    assert.equal(it.copies(), 1);
-  });
-
-  test("Apple Music fails halfway, so the song may be in there", async (t) => {
-    const it = await sonora(t, { length: 3 });
-    it.mood = "silent";
-    const pressed = it.press();
-    await sleep(1_500);
-    it.write(`library: cannot add track to playlist: cannot reach apple music at ${tracksOf(it.id)}: timed out`);
-    assert.match(await pressed, /may not have been added/);
-    assert.match(await it.press(), /may already be in/);
-  });
-
-  test("refused just as Sonora starts a new log", async (t) => {
-    const it = await sonora(t, { length: 3 });
-    it.mood = "silent";
-    const pressed = it.press();
-    await sleep(1_500);
-    it.refuse();
-    writeFileSync(`${it.log}.1`, readFileSync(it.log));
-    writeFileSync(it.log, "");
-    it.write("ui: hello");
-    assert.match(await pressed, /wasn't added/);
-  });
-
-  test("a file that can't be added to a playlist on this computer can be tried again", async (t) => {
-    const it = await sonora(t);
-    it.id = "local-playlist:1";
-    it.play(song("local:/a.mp3"));
-    it.mood = "silent";
-    const pressed = it.press();
-    await sleep(1_500);
-    it.write("library: cannot add track to playlist: disk full");
-    assert.match(await pressed, /wasn't added/);
-    it.mood = "accept";
-    assert.match(await it.press(), /^Sent/);
-  });
-
-  test("a line of the log that isn't finished yet", async (t) => {
-    const it = await sonora(t, { length: 3 });
-    it.mood = "silent";
-    const pressed = it.press();
-    await sleep(1_500);
-    writeFileSync(it.log, `[2026-01-01T00:00:00Z WARN x] library: cannot add track to playlist: apple mu`, {
-      flag: "a",
-    });
-    await sleep(500);
-    const rest = `sic answered 403 Forbidden for POST ${tracksOf(it.id)}: no\n`;
-    writeFileSync(it.log, rest, { flag: "a" });
-    assert.match(await pressed, /wasn't added/);
   });
 
   // Creating a playlist.
 
-  test("creating a playlist whose answer is lost, then again", async (t) => {
-    const it = await sonora(t);
-    it.mood = "lose";
-    assert.match(await it.press("create-playlist", "Fresh"), /closed before answering/);
-    it.mood = "accept";
-    assert.match(await it.press("create-playlist", "Fresh"), /Already creating Fresh/);
-    assert.equal(it.created, 1);
-    // By now it's in the list, if it was created.
+  test("creating a playlist, then adding the same song", async (t) => {
+    const it = await sonora(t, { length: 3 });
+    assert.match(await it.press("create-playlist", "Fresh"), /^Creating Fresh.*$/);
     it.name = "Fresh";
-    it.wait(MINUTE);
-    assert.match(await it.press("create-playlist", "fresh"), /already have a playlist/);
-    assert.equal(it.created, 1);
+    assert.match(await it.press(), /is already in/);
+    assert.equal(it.copies(), 1);
   });
 
-  test("creating a playlist that Apple Music turns down, then again", async (t) => {
+  for (const mood of ["lose", "fail"]) {
+    test(`creating a playlist that may have failed, then again: ${mood}`, async (t) => {
+      const it = await sonora(t);
+      it.mood = mood;
+      assert.match(await it.press("create-playlist", "Fresh"), /⚠️ Fresh may be missing or empty/);
+      it.mood = "accept";
+      assert.match(await it.press("create-playlist", "Fresh"), /Already creating Fresh/);
+      // By now it's in the list, if it was created.
+      it.name = "Fresh";
+      it.wait(MINUTE);
+      assert.match(await it.press("create-playlist", "fresh"), /already have a playlist/);
+      assert.equal(it.created, 1);
+    });
+  }
+
+  test("creating a playlist that Sonora itself turns down, then again", async (t) => {
     const it = await sonora(t);
-    it.mood = "refuse";
-    assert.match(await it.press("create-playlist", "Fresh"), /^Creating Fresh.*\n⚠️ Fresh wasn't created$/);
+    it.mood = "busy";
+    assert.match(await it.press("create-playlist", "Fresh"), /⚠️ Fresh wasn't created/);
     it.mood = "accept";
     assert.match(await it.press("create-playlist", "Fresh"), /^Creating Fresh.*$/);
     assert.equal(it.created, 1);
-  });
-
-  test("creating a playlist that ends up without its song", async (t) => {
-    const it = await sonora(t);
-    it.mood = "refuse the song";
-    assert.match(await it.press("create-playlist", "Fresh"), /⚠️ Fresh may be missing or empty/);
-    it.mood = "accept";
-    assert.match(await it.press("create-playlist", "Fresh"), /Already creating Fresh/);
-    assert.equal(it.created, 1);
-    it.name = "Fresh";
-    it.cache.exec("DELETE FROM snapshots");
-    it.wait(HOUR);
-    assert.match(await it.press(), /may already be in/, "it isn't known to have the song");
-  });
-
-  test("creating a playlist that another service turns down", async (t) => {
-    const it = await sonora(t, { provider: "spotify" });
-    it.mood = "refuse";
-    assert.match(await it.press("create-playlist", "Fresh"), /⚠️ Fresh may be missing or empty/);
   });
 
   // Settings, pressed again before the first press is done.
